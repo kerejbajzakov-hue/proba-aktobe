@@ -5,6 +5,17 @@
   "description": "Сынақ / Проба — безопасные пробы профессий для подростков 14–17 лет у работодателей Актобе",
   "scripts": {
     "test": "node --test tests/rules.test.js tests/sus.test.js",
-    "start": "python -m http.server 8080"
+    "start": "python -m http.server 8080",
+    "android:sync": "node tools/build-www.js && npx cap sync android",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleRelease",
+    "android:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
   }
 }

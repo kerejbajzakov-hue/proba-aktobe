@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Проба · Актобе</string>
+    <string name="title_activity_main">Проба · Актобе</string>
+    <string name="package_name">kz.proba.aktobe</string>
+    <string name="custom_url_scheme">kz.proba.aktobe</string>
+</resources>

@@ -1,0 +1,8 @@
+{
+  "appId": "kz.proba.aktobe",
+  "appName": "Проба · Актобе",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#ffffff"
+  }
+}
