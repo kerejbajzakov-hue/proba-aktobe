@@ -277,7 +277,31 @@
     if (!(count >= MIN_GROUP)) errors.push({ code: 'signupMin', params: { min: MIN_GROUP } });
     else if (count > r.group) errors.push({ code: 'signupTooMany', params: { max: r.group } });
     if (!form.age14) errors.push({ code: 'signupAge' });
-    return { ok: errors.length === 0, count: count, cls: cls, errors: errors };
+    // Дата необязательна. Если указана — не в прошлом и в тот день недели, который предложил работодатель.
+    // form.date и form.today — строки 'ГГГГ-ММ-ДД' (today передаёт страница, так правило можно проверить тестом).
+    var date = parseDate(form.date);
+    if (form.date && !date) errors.push({ code: 'signupDate' });
+    else if (date) {
+      if (form.today && form.date < form.today) errors.push({ code: 'signupPast' });
+      var day = date.getUTCDay(); // 0 — воскресенье, 6 — суббота
+      var slot = r.answers && r.answers.slot;
+      if (slot === 'weekday' && (day === 0 || day === 6)) errors.push({ code: 'signupWeekday' });
+      if (slot === 'saturday' && day !== 6) errors.push({ code: 'signupSaturday' });
+    }
+    return { ok: errors.length === 0, count: count, cls: cls, date: date ? formatDate(form.date) : '', errors: errors };
+  }
+
+  // 'ГГГГ-ММ-ДД' → дата (в UTC, чтобы день недели не зависел от часового пояса) или null
+  function parseDate(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+    if (!m) return null;
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCMonth() === +m[2] - 1 ? d : null; // отсекаем 31 февраля и т. п.
+  }
+
+  // 'ГГГГ-ММ-ДД' → 'ДД.ММ.ГГГГ' — так дату привычнее читать в WhatsApp
+  function formatDate(s) {
+    return s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4);
   }
 
   var api = {

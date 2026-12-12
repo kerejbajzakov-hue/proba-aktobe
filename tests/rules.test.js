@@ -169,3 +169,33 @@ test('Заявка учителя: 7 класс и без подтвержден
   assert.deepStrictEqual(codes(R.checkSignup(r, { cls: '7', count: '5', age14: false })), ['signupClass', 'signupAge']);
   assert.deepStrictEqual(R.SIGNUP_CLASSES, [8, 9, 10, 11]);
 });
+
+// Даты: 2026-12-14 — понедельник, 2026-12-19 — суббота, 2026-12-20 — воскресенье
+const TODAY = '2026-12-13';
+
+test('Заявка учителя: дата в прошлом — отказ', () => {
+  const r = R.evaluate(base({ slot: 'holidays' }));
+  const ok = { cls: '9', count: '5', age14: true, today: TODAY };
+  assert.deepStrictEqual(codes(R.checkSignup(r, Object.assign({ date: '2026-12-12' }, ok))), ['signupPast']);
+  assert.strictEqual(R.checkSignup(r, Object.assign({ date: '2026-12-13' }, ok)).ok, true);
+});
+
+test('Заявка учителя: день недели должен совпадать с тем, что предложил работодатель', () => {
+  const ok = { cls: '9', count: '5', age14: true, today: TODAY };
+  const weekday = R.evaluate(base({ slot: 'weekday' }));
+  assert.strictEqual(R.checkSignup(weekday, Object.assign({ date: '2026-12-14' }, ok)).ok, true);
+  assert.deepStrictEqual(codes(R.checkSignup(weekday, Object.assign({ date: '2026-12-20' }, ok))), ['signupWeekday']);
+  const saturday = R.evaluate(base({ slot: 'saturday' }));
+  assert.strictEqual(R.checkSignup(saturday, Object.assign({ date: '2026-12-19' }, ok)).ok, true);
+  assert.deepStrictEqual(codes(R.checkSignup(saturday, Object.assign({ date: '2026-12-14' }, ok))), ['signupSaturday']);
+});
+
+test('Заявка учителя: без даты можно, неверная дата — отказ, в сообщении ДД.ММ.ГГГГ', () => {
+  const r = R.evaluate(base({ slot: 'holidays' }));
+  const ok = { cls: '9', count: '5', age14: true, today: TODAY };
+  const noDate = R.checkSignup(r, Object.assign({ date: '' }, ok));
+  assert.strictEqual(noDate.ok, true);
+  assert.strictEqual(noDate.date, '');
+  assert.deepStrictEqual(codes(R.checkSignup(r, Object.assign({ date: '2027-02-31' }, ok))), ['signupDate']);
+  assert.strictEqual(R.checkSignup(r, Object.assign({ date: '2027-01-05' }, ok)).date, '05.01.2027');
+});

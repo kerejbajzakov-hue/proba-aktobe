@@ -16,6 +16,9 @@
 
   var t = I18N.t;
   var app = document.getElementById('app');
+  // Нижняя панель с главной кнопкой живёт вне #app: #app двигается при переходе,
+  // а «прибитая» к низу экрана панель внутри двигающегося блока прыгала бы.
+  var dock = document.getElementById('dock');
 
   // Любой текст от пользователя выводим только через esc(),
   // чтобы нельзя было вставить в страницу чужой код через ссылку.
@@ -26,6 +29,14 @@
   }
 
   function hh(h) { return (h < 10 ? '0' : '') + h + ':00'; }
+
+  // Сегодняшняя дата 'ГГГГ-ММ-ДД' по часам телефона.
+  // toISOString() не подходит: он даёт дату по Гринвичу, а в Актобе UTC+5 — до 05:00 там ещё «вчера».
+  function localToday() {
+    var d = new Date();
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
 
   // Android-приложение (Capacitor) открывает те же файлы, но с адреса https://localhost.
   // Такую ссылку учитель у себя не откроет, поэтому в приложении
@@ -46,37 +57,62 @@
   }
 
   // ---------- Шапка ----------
+  // Как в приложении: слева «назад» (не на главной), по центру заголовок экрана, справа язык.
 
-  function renderHeader() {
+  var CHEVRON = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+
+  function renderHeader(title) {
+    var home = !title;
     document.documentElement.lang = I18N.getLang() === 'kz' ? 'kk' : 'ru';
     document.title = t('app.name') + ' · ' + t('app.city');
-    document.getElementById('brand').textContent = t('app.name') + ' · ' + t('app.city');
-    document.getElementById('nav').innerHTML =
-      '<a href="#/">' + t('nav.home') + '</a>' +
-      '<a href="#/new">' + t('nav.new') + '</a>' +
-      '<a href="#/catalog">' + t('nav.catalog') + '</a>' +
-      '<a href="#/safety">' + t('nav.safety') + '</a>';
+    document.getElementById('brand').textContent = home ? t('app.name') + ' · ' + t('app.city') : title;
+    document.getElementById('brand').className = 'brand' + (home ? ' is-home' : '');
+    document.getElementById('back').hidden = home;
+    document.getElementById('back').setAttribute('aria-label', t('nav.back'));
     document.getElementById('lang').textContent = t('lang.other');
-    document.getElementById('footer').textContent = t('footer');
   }
 
   // ---------- Главная ----------
 
+  // Простые иконки прямо в коде: не нужно ничего скачивать
+  var ICON = {
+    work: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6m-11 0h16a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a1 1 0 0 1 1-1Zm-1 6h18"/></svg>',
+    school: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2 9l10 5 10-5-10-5Zm-6 7.2V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.8M22 9v6"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3Zm-3.5 9 2.5 2.5 4.5-5"/></svg>'
+  };
+
+  // Главная: заголовок в одну мысль и две большие кнопки ролей. Больше ничего —
+  // всё остальное человек узнает по ходу анкеты.
   function viewHome() {
+    renderHeader();
     app.innerHTML =
-      '<section class="hero">' +
-        '<p class="tag">' + t('app.tagline') + '</p>' +
-        '<h1>' + t('home.title') + '</h1>' +
-        '<p>' + t('home.lead') + '</p>' +
-        '<a class="btn primary" href="#/new">' + t('home.employer') + '</a>' +
-        '<a class="btn" href="#/catalog">' + t('home.teacher') + '</a>' +
-      '</section>' +
-      '<ol class="steps">' +
-        '<li>' + t('home.step1') + '</li>' +
-        '<li>' + t('home.step2') + '</li>' +
-        '<li>' + t('home.step3') + '</li>' +
-      '</ol>' +
-      '<p class="muted">' + t('home.noreg') + '</p>';
+      '<h1 class="home-title">' + t('home.title') + '</h1>' +
+      '<p class="lead">' + t('home.lead') + '</p>' +
+      '<div class="tiles">' +
+        '<a class="tile primary" href="#/new">' + ICON.work +
+          '<strong>' + t('home.employer') + '</strong><small>' + t('home.employerSub') + '</small></a>' +
+        '<a class="tile" href="#/catalog">' + ICON.school +
+          '<strong>' + t('home.teacher') + '</strong><small>' + t('home.teacherSub') + '</small></a>' +
+      '</div>' +
+      '<a class="note-link" href="#/safety">' + ICON.shield + '<span>' + t('home.noreg') + '</span>' + CHEVRON + '</a>';
+  }
+
+  // Первый запуск: выбор языка. Текст сразу на двух языках — человек ещё не выбрал.
+  // Показываем только на главной: учитель, открывший ссылку на карточку, сразу видит пробу.
+  function viewLang() {
+    app.innerHTML =
+      '<section class="intro">' +
+        '<img class="intro-icon" src="icon.svg" alt="" width="56" height="56">' +
+        '<h1>Тілді таңдаңыз</h1>' +
+        '<p class="lead">Выберите язык</p>' +
+        '<div class="list">' +
+          '<button class="row-link" type="button" data-lang="kz"><span><strong>Қазақша</strong></span>' + CHEVRON + '</button>' +
+          '<button class="row-link" type="button" data-lang="ru"><span><strong>Русский</strong></span>' + CHEVRON + '</button>' +
+        '</div>' +
+      '</section>';
+    [].forEach.call(app.querySelectorAll('[data-lang]'), function (b) {
+      b.addEventListener('click', function () { I18N.setLang(b.getAttribute('data-lang')); langSwitch = true; route(); });
+    });
   }
 
   // ---------- Анкета работодателя ----------
@@ -88,64 +124,144 @@
     }).join('');
   }
 
+  // Анкета разбита на 4 шага: на телефоне так легче, чем один длинный список.
+  // Ошибки показываем прямо под полем, к которому они относятся.
+  var STEP_FIELDS = { 1: ['org', 'bin', 'phone'], 2: ['sphere', 'show', 'hazards'], 3: ['slot', 'start', 'hours', 'group'], 4: ['mentor', 'salary'] };
+  var BLOCKER_FIELD = { noOrg: 'org', binInvalid: 'bin', phoneInvalid: 'phone', nothingToShow: 'show', noMentor: 'mentor' };
+  var STEPS = 4;
+  var createdCode = null; // код карточки, которую только что создали в анкете (тогда на карточке главная кнопка — «Отправить в школу»)
+
   function viewForm(code) {
+    renderHeader(t('form.title'));
     // Если пришли «изменить ответы», подставляем старые
     var a = (code && Rules.decodeCard(code)) || Rules.sanitize({ show: ['process'], mentor: true });
 
-    var sphereOptions = Rules.SPHERES.map(function (s) {
-      return '<option value="' + s + '"' + (a.sphere === s ? ' selected' : '') + '>' + esc(I18N.sphere(s).name) + '</option>';
-    }).join('');
+    function options(values, current, label) {
+      return values.map(function (v) {
+        return '<option value="' + v + '"' + (String(current) === String(v) ? ' selected' : '') + '>' + label(v) + '</option>';
+      }).join('');
+    }
+    var sphereOptions = options(Rules.SPHERES, a.sphere, function (s) { return esc(I18N.sphere(s).name); });
+    var slotOptions = options(['saturday', 'weekday', 'holidays'], a.slot, function (s) { return t('slot.' + s); });
+    var hourOptions = options([1, 2, 3, 4], a.hours, function (h) { return h; });
+    var startOptions = options([9, 10, 11, 12, 13, 14, 15, 16, 17], a.start, hh);
 
-    var slotOptions = ['saturday', 'weekday', 'holidays'].map(function (s) {
-      return '<option value="' + s + '"' + (a.slot === s ? ' selected' : '') + '>' + t('slot.' + s) + '</option>';
-    }).join('');
-
-    var hourOptions = [1, 2, 3, 4].map(function (h) {
-      return '<option value="' + h + '"' + (a.hours === h ? ' selected' : '') + '>' + h + '</option>';
-    }).join('');
-
-    var startOptions = [9, 10, 11, 12, 13, 14, 15, 16, 17].map(function (h) {
-      return '<option value="' + h + '"' + (a.start === h ? ' selected' : '') + '>' + hh(h) + '</option>';
-    }).join('');
+    function step(n, body) {
+      return '<section class="step" data-step="' + n + '"' + (n > 1 ? ' hidden' : '') + '>' +
+        '<h1>' + t('form.s' + n) + '</h1>' + body + '</section>';
+    }
 
     app.innerHTML =
-      '<h1>' + t('form.title') + '</h1>' +
+      '<div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>' +
       '<form id="f" novalidate>' +
-        field(t('form.org'), '<input name="org" maxlength="80" autocomplete="organization" value="' + esc(a.org) + '">') +
-        field(t('form.bin'), '<input name="bin" inputmode="numeric" maxlength="12" value="' + esc(a.bin) + '">', t('form.binHint')) +
-        field(t('form.phone'), '<input name="phone" type="tel" inputmode="tel" maxlength="20" placeholder="+7 7__ ___ __ __" value="' + esc(a.phone) + '">') +
-        field(t('form.sphere'), '<select name="sphere">' + sphereOptions + '</select>') +
-        '<fieldset><legend>' + t('form.show') + '</legend>' + checkboxes('show', Rules.SHOW, 'show.', a.show) + '</fieldset>' +
-        '<fieldset><legend>' + t('form.hazards') + '</legend>' + checkboxes('hazards', Rules.HAZARDS, 'hz.', a.hazards) +
-          '<small>' + t('form.hazardsHint') + '</small></fieldset>' +
-        '<div class="row">' +
-          field(t('form.slot'), '<select name="slot">' + slotOptions + '</select>') +
-          field(t('form.start'), '<select name="start">' + startOptions + '</select>') +
-          field(t('form.hours'), '<select name="hours">' + hourOptions + '</select>') +
-        '</div>' +
-        field(t('form.group'), '<input name="group" type="number" inputmode="numeric" min="1" max="40" value="' + a.group + '">') +
-        '<label class="check strong"><input type="checkbox" name="mentor"' + (a.mentor ? ' checked' : '') + '> ' + t('form.mentor') + '</label>' +
-        field(t('form.salary'), '<input name="salary" type="number" inputmode="numeric" min="0" step="10000" value="' + (a.salary || '') + '">', t('form.salaryHint')) +
-        '<div id="errors"></div>' +
-        '<button class="btn primary" type="submit">' + t('form.submit') + '</button>' +
+        step(1,
+          field(t('form.org'), '<input name="org" maxlength="80" autocomplete="organization" value="' + esc(a.org) + '">', '', 'org') +
+          field(t('form.bin'), '<input name="bin" inputmode="numeric" maxlength="12" value="' + esc(a.bin) + '">', t('form.binHint'), 'bin') +
+          field(t('form.phone'), '<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="+7 7__ ___ __ __" value="' + esc(a.phone) + '">', '', 'phone')) +
+        step(2,
+          field(t('form.sphere'), '<select name="sphere">' + sphereOptions + '</select>', '', 'sphere') +
+          '<fieldset data-field="show"><legend>' + t('form.show') + '</legend>' + checkboxes('show', Rules.SHOW, 'show.', a.show) + '</fieldset>' +
+          '<fieldset data-field="hazards"><legend>' + t('form.hazards') + '</legend>' + checkboxes('hazards', Rules.HAZARDS, 'hz.', a.hazards) +
+            '<small>' + t('form.hazardsHint') + '</small></fieldset>') +
+        step(3,
+          field(t('form.slot'), '<select name="slot">' + slotOptions + '</select>', '', 'slot') +
+          '<div class="row">' +
+            field(t('form.start'), '<select name="start">' + startOptions + '</select>', '', 'start') +
+            field(t('form.hours'), '<select name="hours">' + hourOptions + '</select>', '', 'hours') +
+          '</div>' +
+          field(t('form.group'), '<input name="group" type="number" inputmode="numeric" min="1" max="40" value="' + a.group + '">', '', 'group')) +
+        step(4,
+          '<div data-field="mentor"><label class="check strong"><input type="checkbox" name="mentor"' + (a.mentor ? ' checked' : '') + '> ' + t('form.mentor') + '</label></div>' +
+          field(t('form.salary'), '<input name="salary" type="number" inputmode="numeric" min="0" step="10000" value="' + (a.salary || '') + '">', t('form.salaryHint'), 'salary')) +
       '</form>';
+    dock.innerHTML =
+      '<div class="bottombar">' +
+        '<button class="btn" type="button" id="prev">' + t('nav.back') + '</button>' +
+        '<button class="btn primary" type="submit" form="f" id="next"></button>' +
+      '</div>';
+    document.body.classList.add('has-bar');
 
-    document.getElementById('f').addEventListener('submit', function (e) {
+    var f = document.getElementById('f');
+    var current = 1;
+
+    function show(n) {
+      var dir = n > current ? 'fwd' : n < current ? 'back' : null;
+      current = n;
+      [].forEach.call(f.querySelectorAll('.step'), function (el) {
+        el.hidden = +el.getAttribute('data-step') !== n;
+        if (!el.hidden && dir) animate(el, dir);
+      });
+      document.getElementById('progress-bar').style.width = (n / STEPS * 100) + '%';
+      document.getElementById('next').textContent = n === STEPS ? t('form.submit') : t('form.next');
+      window.scrollTo(0, 0);
+    }
+
+    // Ошибки по полям: берём «блокеры» из rules.js и оставляем те, что относятся к полям этого шага
+    function errorsFor(fields) {
+      return Rules.evaluate(readForm(f)).blockers.filter(function (b) {
+        return fields.indexOf(BLOCKER_FIELD[b.code]) !== -1;
+      });
+    }
+
+    function clearErrors() {
+      [].forEach.call(f.querySelectorAll('.has-error'), function (el) { el.classList.remove('has-error'); });
+      [].forEach.call(f.querySelectorAll('.err'), function (el) { el.parentNode.removeChild(el); });
+    }
+
+    function showErrors(list) {
+      clearErrors();
+      list.forEach(function (b) {
+        var box = f.querySelector('[data-field="' + BLOCKER_FIELD[b.code] + '"]');
+        if (!box) return;
+        box.classList.remove('shake');
+        void box.offsetWidth;
+        box.classList.add('has-error', 'shake');
+        var p = document.createElement('p');
+        p.className = 'err';
+        p.setAttribute('role', 'alert');
+        p.textContent = t('b.' + b.code);
+        box.appendChild(p);
+      });
+      var first = f.querySelector('.has-error input, .has-error select');
+      if (first) first.focus();
+    }
+
+    f.addEventListener('input', function (e) {
+      var box = e.target.closest && e.target.closest('.has-error');
+      if (box) { box.classList.remove('has-error'); var er = box.querySelector('.err'); if (er) er.parentNode.removeChild(er); }
+    });
+
+    document.getElementById('prev').addEventListener('click', function () {
+      clearErrors();
+      if (current > 1) show(current - 1);
+      else history.back();
+    });
+
+    f.addEventListener('submit', function (e) {
       e.preventDefault();
-      var answers = readForm(e.target);
-      var result = Rules.evaluate(answers);
+      var errs = errorsFor(STEP_FIELDS[current]);
+      if (errs.length) { showErrors(errs); return; }
+      if (current < STEPS) { show(current + 1); return; }
+      var result = Rules.evaluate(readForm(f));
       if (result.status === 'blocked') {
-        document.getElementById('errors').innerHTML = listBox('bad', t('card.blockers'),
-          result.blockers.map(function (b) { return t('b.' + b.code); }));
-        document.getElementById('errors').scrollIntoView({ behavior: 'smooth' });
+        // На всякий случай: ошибка на прошлом шаге — возвращаемся к нему
+        var bad = result.blockers[0];
+        for (var n = 1; n <= STEPS; n++) {
+          if (STEP_FIELDS[n].indexOf(BLOCKER_FIELD[bad.code]) !== -1) { show(n); showErrors(errorsFor(STEP_FIELDS[n])); return; }
+        }
         return;
       }
-      location.hash = '#/p/' + Rules.encodeCard(result.answers);
+      createdCode = Rules.encodeCard(result.answers);
+      location.hash = '#/p/' + createdCode;
     });
+
+    show(1);
   }
 
-  function field(label, input, hint) {
-    return '<label class="field"><span>' + label + '</span>' + input + (hint ? '<small>' + hint + '</small>' : '') + '</label>';
+  // name — имя поля для показа ошибки под ним (data-field)
+  function field(label, input, hint, name) {
+    return '<div class="field"' + (name ? ' data-field="' + name + '"' : '') + '><label><span>' + label + '</span>' + input + '</label>' +
+      (hint ? '<small>' + hint + '</small>' : '') + '</div>';
   }
 
   function readForm(f) {
@@ -176,12 +292,38 @@
       items.map(function (i) { return '<li>' + i + '</li>'; }).join('') + '</ul></div>';
   }
 
+  // Раскрывающийся блок: заголовок и счётчик видны сразу, подробности — по нажатию.
+  // <details> — встроенный в браузер элемент, работает без JavaScript и в печати раскрывается (см. CSS).
+  function fold(title, meta, body) {
+    return '<details class="fold"><summary><span>' + title + '</span><em>' + meta + '</em>' + CHEVRON + '</summary>' +
+      '<div class="fold-body">' + body + '</div></details>';
+  }
+
+  // Панель действий карточки: значок и короткая подпись, как в приложениях телефона
+  var TOOL = {
+    chat: '<path d="M4 19.5 5.3 16A8 8 0 1 1 8 18.7Z"/>',
+    send: '<path d="M21 3 3 10.5l7 2.5 2.5 7L21 3Zm-11 10 5-5"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    print: '<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4"/>'
+  };
+  function tool(tag, attrs, icon, label) {
+    return '<' + tag + ' class="tool" ' + attrs + '><svg viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg><span>' + label + '</span></' + tag + '>';
+  }
+
+  // На бумаге свёрнутых блоков не бывает: перед печатью раскрываем все
+  function openFolds() {
+    [].forEach.call(document.querySelectorAll('details.fold'), function (d) { d.open = true; });
+  }
+  window.addEventListener('beforeprint', openFolds);
+
   function noticeText(n) {
     if (n.code === 'taskReplaced') return t('n.taskReplaced.' + n.params.reason);
     return t('n.' + n.code, n.params);
   }
 
   function viewCard(code) {
+    renderHeader(t('app.name'));
     var answers = Rules.decodeCard(code);
     if (!answers) { app.innerHTML = '<div class="box bad">' + t('card.bad') + '</div>'; return; }
 
@@ -200,42 +342,62 @@
       ? t('card.sessions', { sessions: r.sessions, size: r.sessionSize })
       : t('card.group', { size: r.group });
 
+    var ready = r.status !== 'blocked';
+    var url = cardUrl(code);
+    var shareText = t('share.msg', { format: formatName, org: a.org, url: url });
+    var waShare = 'https://wa.me/?text=' + encodeURIComponent(shareText);
+    var actions = !ready ? '' :
+      '<div class="tools no-print">' +
+        tool('a', 'target="_blank" rel="noopener" href="' + waShare + '"', TOOL.chat, 'WhatsApp') +
+        tool('a', 'target="_blank" rel="noopener" href="https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(shareText) + '"', TOOL.send, 'Telegram') +
+        tool('button', 'type="button" id="copy"', TOOL.link, t('card.copyShort')) +
+        tool('button', 'type="button" id="print"', TOOL.print, t('card.printShort')) +
+        tool('a', 'href="#/new/' + code + '"', TOOL.edit, t('card.editShort')) +
+      '</div>';
+
+    // Главная кнопка внизу экрана (в зоне большого пальца):
+    // работодатель, только что создавший пробу, — отправляет её в школу; учитель — записывает класс.
+    var employer = code === createdCode;
+    var bar = !ready ? '' : '<div class="bottombar no-print">' + (employer
+      ? '<a class="btn primary" target="_blank" rel="noopener" href="' + waShare + '">' + t('card.share') + '</a>'
+      : '<button class="btn primary" type="button" id="to-signup">' + t('card.toSignup') + '</button>') + '</div>';
+
     var html =
       (a.demo ? '<div class="demo">' + t('card.demo') + '</div>' : '') +
-      '<div class="status ' + r.status + '">' + t('status.' + r.status) + '</div>' +
-      '<p class="tag">' + esc(sp.name) + '</p>' +
+      '<p class="status ' + r.status + '">' + t('status.' + r.status) + '</p>' +
       '<h1>' + esc(a.org) + '</h1>' +
-      '<div class="format"><strong>' + formatName + '</strong><p>' + t('format.desc.' + r.format) + '</p>' +
-        '<p>' + t('card.when', { slot: t('slot.' + a.slot), start: hh(r.start), end: hh(r.end) }) + ' · ' + groupLine + '</p></div>' +
+      '<p class="lead">' + esc(sp.name) + '</p>' +
+      '<section class="summary">' +
+        '<h2>' + formatName + '</h2><p>' + t('format.desc.' + r.format) + '</p>' +
+        '<dl>' +
+          '<div><dt>' + t('card.lblWhen') + '</dt><dd>' + t('slot.' + a.slot) + ', ' + hh(r.start) + '–' + hh(r.end) + '</dd></div>' +
+          '<div><dt>' + t('card.lblGroup') + '</dt><dd>' + (r.sessions > 1 ? groupLine : t('card.upTo', { size: r.group })) + '</dd></div>' +
+          (a.salary ? '<div><dt>' + t('card.lblSalary') + '</dt><dd>' + a.salary.toLocaleString('ru-RU') + ' ₸</dd></div>' : '') +
+        '</dl>' +
+      '</section>' +
       listBox('bad', t('card.blockers'), r.blockers.map(function (b) { return t('b.' + b.code); })) +
       listBox('info', t('card.notices'), r.notices.map(noticeText)) +
-      '<h2>' + t('card.program') + '</h2><ol class="program">' + program + '</ol>' +
-      '<h2>' + t('card.roles') + '</h2><ul class="roles">' +
-        sp.roles.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
-      (a.salary ? '<p><strong>' + t('card.salary', { salary: a.salary.toLocaleString('ru-RU') }) + '</strong></p>' : '') +
-      listBox('ok', t('card.checklist'), r.checklist.map(function (c) { return t('c.' + c); })) +
+      actions +
+      '<div class="folds">' +
+        fold(t('card.program'), hh(r.start) + '–' + hh(r.end), '<ol class="program">' + program + '</ol>') +
+        fold(t('card.checklist'), r.checklist.length, '<ul class="ticks">' + r.checklist.map(function (c) { return '<li>' + t('c.' + c) + '</li>'; }).join('') + '</ul>') +
+        fold(t('card.roles'), sp.roles.length, '<ul class="ticks plain">' + sp.roles.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>') +
+      '</div>' +
       (!a.demo && a.bin ? '<p class="muted">' + t('card.bin', { bin: esc(a.bin) }) + '</p>' : '');
 
-    if (r.status !== 'blocked') {
-      var url = cardUrl(code);
-      var shareText = t('share.msg', { format: formatName, org: a.org, url: url });
-      html +=
-        '<div class="actions no-print">' +
-          '<a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(shareText) + '">' + t('card.share') + ' · WhatsApp</a>' +
-          '<a class="btn" target="_blank" rel="noopener" href="https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(shareText) + '">Telegram</a>' +
-          '<button class="btn" id="copy">' + t('card.copy') + '</button>' +
-          '<button class="btn" id="print">' + t('card.print') + '</button>' +
-          '<a class="btn ghost" href="#/new/' + code + '">' + t('card.edit') + '</a>' +
-        '</div>' +
-        signupForm(a, r);
-    }
-
     app.innerHTML = html;
+    // Шторка с записью класса живёт в #dock рядом с нижней кнопкой и исчезает вместе с ней при смене экрана
+    dock.innerHTML = bar + (ready && !employer ? signupForm(a, r) : '');
+    if (bar) document.body.classList.add('has-bar');
+
+    var toSignup = document.getElementById('to-signup');
+    if (toSignup) toSignup.addEventListener('click', openSheet);
 
     var copy = document.getElementById('copy');
     if (copy) copy.addEventListener('click', function () { copyText(cardUrl(code), copy); });
     var print = document.getElementById('print');
     if (print) print.addEventListener('click', function () {
+      openFolds();
       // В Android-приложении window.print() не работает — печатаем через свой плагин Printer (MainActivity.java)
       if (NATIVE && window.Capacitor.Plugins.Printer) window.Capacitor.Plugins.Printer.print();
       else window.print();
@@ -244,45 +406,88 @@
     if (sf) sf.addEventListener('submit', function (e) { e.preventDefault(); sendSignup(e.target, a, r, formatName); });
   }
 
+  // ---------- Шторка (нижнее модальное окно) ----------
+  // <dialog> — встроенное окно браузера: само затемняет фон и не пускает фокус на страницу под ним.
+  // Кнопка «назад» телефона должна закрывать шторку, а не уводить с карточки,
+  // поэтому при открытии добавляем запись в историю, а «назад» её снимает.
+  function openSheet() {
+    var d = document.getElementById('sheet');
+    if (!d) return;
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+    history.pushState({ sheet: true }, '');
+  }
+
+  function closeSheet() {
+    var d = document.getElementById('sheet');
+    if (!d || !d.hasAttribute('open') || d.classList.contains('is-closing')) return;
+    d.classList.add('is-closing'); // сначала анимация «уехать вниз», потом закрытие
+    setTimeout(function () {
+      d.classList.remove('is-closing');
+      if (d.close) d.close(); else d.removeAttribute('open');
+    }, 180);
+  }
+
+  // «Назад» телефона или history.back() — закрываем шторку (адрес не меняется, экран остаётся)
+  window.addEventListener('popstate', closeSheet);
+
+  // Крестик, нажатие на затемнённый фон, Esc — снимаем свою запись из истории, это вызовет closeSheet
+  function dismissSheet() {
+    if (history.state && history.state.sheet) history.back(); else closeSheet();
+  }
+
+  document.addEventListener('click', function (e) {
+    var d = document.getElementById('sheet');
+    if (!d) return;
+    if (e.target === d || (e.target.closest && e.target.closest('[data-close]'))) dismissSheet();
+  });
+  document.addEventListener('cancel', function (e) {
+    if (e.target.id === 'sheet') { e.preventDefault(); dismissSheet(); }
+  }, true);
+
   // Форма для учителя: собирает только класс, число и дату — и открывает WhatsApp работодателя.
   // Проверку заявки делает Rules.checkSignup: класс 8–11, от 3 учеников и не больше,
   // чем принимает работодатель, и подтверждение, что всем уже есть 14 лет.
   function signupForm(a, r) {
-    var today = new Date().toISOString().slice(0, 10);
+    var today = localToday();
     var disabled = a.demo ? ' disabled' : '';
     var start = Math.min(5, r.group);
-    return '<form id="signup" class="box signup no-print" novalidate>' +
-      '<h2>' + t('signup.title') + '</h2>' +
-      '<div class="row">' +
-        field(t('signup.class'), '<select name="cls">' + Rules.SIGNUP_CLASSES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select>') +
-        field(t('signup.count'), '<input name="count" type="number" inputmode="numeric" min="3" max="' + r.group + '" value="' + start + '">',
-          t('signup.capacity', { max: r.group })) +
+    return '<dialog id="sheet" class="sheet no-print" aria-labelledby="sheet-title"><form id="signup" novalidate>' +
+      '<div class="sheet-head"><h2 id="sheet-title">' + t('signup.title') + '</h2>' +
+        '<button class="icon-btn" type="button" data-close aria-label="' + t('signup.close') + '">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>' +
+      '<div class="sheet-body">' +
+        '<div class="row">' +
+          field(t('signup.class'), '<select name="cls">' + Rules.SIGNUP_CLASSES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select>') +
+          field(t('signup.count', { max: r.group }), '<input name="count" type="number" inputmode="numeric" min="3" max="' + r.group + '" value="' + start + '">') +
+        '</div>' +
+        field(t('signup.date'), '<input name="date" type="date" min="' + today + '">') +
+        '<label class="check"><input type="checkbox" name="age14"> ' + t('signup.age') + '</label>' +
+        '<p class="muted">' + t('signup.note') + '</p>' +
+        '<div id="signup-errors" role="alert"></div>' +
       '</div>' +
-      field(t('signup.date'), '<input name="date" type="date" min="' + today + '">') +
-      '<label class="check"><input type="checkbox" name="age14"> ' + t('signup.age') + '</label>' +
-      '<small>' + t('signup.note') + '</small>' +
-      '<div id="signup-errors" role="alert"></div>' +
-      (a.demo ? '<p class="demo">' + t('card.demo') + '</p>' : '') +
-      '<button class="btn primary" type="submit"' + disabled + '>' + t('signup.send') + '</button>' +
-    '</form>';
+      '<div class="sheet-foot">' +
+        (a.demo ? '<p class="muted">' + t('signup.demoOff') + '</p>' : '') +
+        '<button class="btn primary" type="submit"' + disabled + '>' + t('signup.send') + '</button>' +
+      '</div>' +
+    '</form></dialog>';
   }
 
   function sendSignup(f, a, r, formatName) {
     var phone = Rules.normalizePhone(a.phone);
     if (!phone) return;
-    var check = Rules.checkSignup(r, { cls: f.cls.value, count: f.count.value, age14: f.age14.checked });
+    var check = Rules.checkSignup(r, { cls: f.cls.value, count: f.count.value, age14: f.age14.checked, date: f.date.value, today: localToday() });
     var box = document.getElementById('signup-errors');
     box.innerHTML = check.ok ? '' : listBox('bad', t('signup.fix'), check.errors.map(function (e) { return t('b.' + e.code, e.params); }));
     if (!check.ok) return;
     var msg = t('signup.msg', {
       format: formatName, org: a.org, cls: check.cls, count: check.count,
-      date: f.date.value || '—'
+      date: check.date || '—'
     });
     openExternal('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg));
   }
 
   function copyText(text, btn) {
-    function done() { btn.textContent = t('card.copied'); }
+    function done() { btn.querySelector('span').textContent = t('card.copiedShort'); btn.classList.add('is-done'); }
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(text).then(done, function () { window.prompt('', text); });
     } else {
@@ -295,7 +500,8 @@
   var catalogCache = null;
 
   function viewCatalog() {
-    app.innerHTML = '<h1>' + t('catalog.title') + '</h1><p class="muted">' + t('catalog.lead') + '</p><div id="list">…</div>';
+    renderHeader(t('catalog.title'));
+    app.innerHTML = '<p class="lead page-lead">' + t('catalog.lead') + '</p><div id="list" class="list">…</div>';
     var p = catalogCache ? Promise.resolve(catalogCache) : fetch('data/probas.json').then(function (res) {
       if (!res.ok) throw new Error(res.status);
       return res.json();
@@ -307,12 +513,11 @@
       list.innerHTML = items.map(function (raw) {
         var r = Rules.evaluate(raw);
         var a = r.answers;
-        return '<a class="item" href="#/p/' + Rules.encodeCard(a) + '">' +
-          (a.demo ? '<span class="badge">DEMO</span>' : '') +
+        return '<a class="row-link" href="#/p/' + Rules.encodeCard(a) + '"><span>' +
           '<strong>' + esc(a.org) + '</strong>' +
-          '<span>' + esc(I18N.sphere(a.sphere).name) + ' · ' + t('format.' + r.format) + '</span>' +
-          '<span class="muted">' + t('slot.' + a.slot) + ', ' + hh(r.start) + '–' + hh(r.end) + '</span>' +
-        '</a>';
+          '<small>' + esc(I18N.sphere(a.sphere).name) + ' · ' + t('format.' + r.format) + '</small>' +
+          '<small>' + t('slot.' + a.slot) + ', ' + hh(r.start) + '–' + hh(r.end) + '</small>' +
+        '</span>' + CHEVRON + '</a>';
       }).join('');
     }).catch(function () {
       var list = document.getElementById('list');
@@ -323,31 +528,65 @@
   // ---------- Безопасность ----------
 
   function viewSafety() {
+    renderHeader(t('safety.title'));
     app.innerHTML =
-      '<h1>' + t('safety.title') + '</h1>' +
       '<p>' + t('safety.p1') + '</p><p>' + t('safety.p2') + '</p><p>' + t('safety.p3') + '</p>' +
       listBox('ok', t('safety.rules'), [
         t('r.hours', Rules.MAX_HOURS), t('r.time'), t('r.group'), t('r.hazard'), t('r.bin')
-      ]);
+      ]) +
+      '<p class="muted">' + t('footer') + '</p>';
   }
 
   // ---------- Роутер ----------
 
+  // ---------- Анимация переходов ----------
+  // Только transform и opacity — их видеокарта двигает сама, это не тормозит даже на дешёвом телефоне.
+  // Вперёд — экран въезжает справа, назад — слева. Направление узнаём по истории посещённых адресов.
+  var visited = [];
+  var langSwitch = false; // смена языка — тот же экран, просто плавно меняем текст
+
+  function direction(h) {
+    if (langSwitch) { langSwitch = false; return 'fade'; }
+    if (visited.length > 1 && visited[visited.length - 2] === h) { visited.pop(); return 'back'; }
+    if (visited[visited.length - 1] !== h) visited.push(h);
+    return visited.length === 1 ? 'fade' : 'fwd';
+  }
+
+  // Перезапуск CSS-анимации: убрать класс, заставить браузер это «заметить», вернуть класс
+  function animate(el, cls) {
+    el.classList.remove('enter-fwd', 'enter-back', 'enter-fade');
+    void el.offsetWidth;
+    el.classList.add('enter-' + cls);
+  }
+
   function route() {
-    renderHeader();
     var h = location.hash.replace(/^#\/?/, '');
+    var dir = direction(h);
+    dock.innerHTML = '';
     var parts = h.split('/');
-    if (parts[0] === 'new') viewForm(parts[1]);
+    var intro = !I18N.hasChosen() && parts[0] === '';
+    document.body.className = intro ? 'is-intro' : ''; // заодно убирает has-bar с прошлого экрана
+    if (intro) renderHeader();
+    if (intro) viewLang();
+    else if (parts[0] === 'new') viewForm(parts[1]);
     else if (parts[0] === 'p' && parts[1]) viewCard(parts[1]);
     else if (parts[0] === 'catalog') viewCatalog();
     else if (parts[0] === 'safety') viewSafety();
     else viewHome();
+    animate(app, dir);
     window.scrollTo(0, 0);
   }
 
   document.getElementById('lang').addEventListener('click', function () {
     I18N.setLang(I18N.getLang() === 'ru' ? 'kz' : 'ru');
+    langSwitch = true;
     route();
+  });
+
+  // «Назад» в шапке: как кнопка «назад» телефона; если истории нет (открыли по ссылке) — на главную
+  document.getElementById('back').addEventListener('click', function () {
+    if (history.length > 1) history.back();
+    else location.hash = '#/';
   });
 
   window.addEventListener('hashchange', route);

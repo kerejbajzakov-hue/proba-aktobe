@@ -42,7 +42,7 @@
 ## Запуск
 
 - **Живая ссылка:** https://kerejbajzakov-hue.github.io/proba-aktobe/
-- **Android-приложение (APK):** [ЗАПОЛНИТЬ: ссылка на APK в GitHub Releases]. Около 820 КБ, Android 8.0 и новее, работает без интернета.
+- **Android-приложение (APK):** [ЗАПОЛНИТЬ: ссылка на APK в GitHub Releases]. Около 830 КБ, Android 8.0 и новее, работает без интернета.
 - **Репозиторий:** https://github.com/kerejbajzakov-hue/proba-aktobe
 - **Локально:** `python -m http.server 8080` в папке проекта, затем открыть http://localhost:8080
 - **Тесты:** `npm test` (нужен Node.js 18+)
@@ -62,7 +62,7 @@
 | `css/style.css` | оформление, адаптировано под телефон |
 | `sw.js` | офлайн-режим: файлы сохраняются в телефоне после первого открытия; при наличии сети всегда берётся свежая версия, без сети или при ответе дольше 3 секунд — сохранённая |
 | `data/probas.json` | демо-каталог (тестовые данные) |
-| `tests/rules.test.js`, `tests/sus.test.js` | 25 автотестов: правила, заявка учителя, подсчёт SUS |
+| `tests/rules.test.js`, `tests/sus.test.js` | 28 автотестов: правила, заявка учителя, подсчёт SUS |
 | `capacitor.config.json`, `android/` | Android-приложение (Capacitor): показывает сайт из файлов внутри APK |
 | `android/app/src/main/java/kz/proba/aktobe/PrinterPlugin.java` | печать карточки в приложении (в Android WebView обычная печать не работает) |
 | `tools/build-www.js` | собирает файлы сайта в папку `www/` перед упаковкой в APK |
