@@ -1,0 +1,136 @@
+// Тесты движка правил. Запуск: npm test  (или node --test tests/rules.test.js)
+const test = require('node:test');
+const assert = require('node:assert');
+const R = require('../js/rules.js');
+
+// Собирает БИН с правильной контрольной цифрой из 11 первых цифр (только для тестов).
+function makeBin(first11) {
+  const d = first11.split('').map(Number);
+  const w1 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const w2 = [3, 4, 5, 6, 7, 8, 9, 10, 11, 1, 2];
+  let c = d.reduce((s, x, i) => s + x * w1[i], 0) % 11;
+  if (c === 10) c = d.reduce((s, x, i) => s + x * w2[i], 0) % 11;
+  return first11 + c;
+}
+
+const BIN = makeBin('21034000123');
+
+function base(extra) {
+  return Object.assign({
+    org: 'ТОО Тест', bin: BIN, phone: '8 701 123 45 67', sphere: 'auto',
+    show: ['process'], hazards: [], hours: 2, group: 6, start: 11,
+    slot: 'saturday', mentor: true
+  }, extra);
+}
+
+test('БИН: правильный проходит, испорченная цифра — нет', () => {
+  assert.strictEqual(R.isValidBin(BIN), true);
+  const broken = BIN.slice(0, 11) + ((Number(BIN[11]) + 1) % 10);
+  assert.strictEqual(R.isValidBin(broken), false);
+});
+
+test('БИН: месяц 00 и не 12 цифр — неверно', () => {
+  assert.strictEqual(R.isValidBin('000000000000'), false);
+  assert.strictEqual(R.isValidBin('12345'), false);
+});
+
+test('телефон: 8 и +7 приводятся к 7XXXXXXXXXX', () => {
+  assert.strictEqual(R.normalizePhone('8 (701) 123-45-67'), '77011234567');
+  assert.strictEqual(R.normalizePhone('+7 701 123 45 67'), '77011234567');
+  assert.strictEqual(R.normalizePhone('123'), null);
+});
+
+test('обычная проба в субботу проходит без замечаний', () => {
+  const r = R.evaluate(base());
+  assert.strictEqual(r.status, 'ok');
+  assert.strictEqual(r.format, 'day');
+});
+
+test('без наставника проба запрещена', () => {
+  const r = R.evaluate(base({ mentor: false }));
+  assert.strictEqual(r.status, 'blocked');
+  assert.ok(r.blockers.some(b => b.code === 'noMentor'));
+});
+
+test('в будни больше 2 часов нельзя — подрезаем', () => {
+  const r = R.evaluate(base({ slot: 'weekday', hours: 5 }));
+  assert.strictEqual(r.hours, 2);
+  assert.ok(r.notices.some(n => n.code === 'hoursCut'));
+});
+
+test('проба не заканчивается позже 18:00', () => {
+  const r = R.evaluate(base({ start: 17, hours: 3 }));
+  assert.ok(r.end <= 18);
+  assert.strictEqual(r.start, 15);
+});
+
+test('группа из 1 человека поднимается до 3 (нет встреч один на один)', () => {
+  const r = R.evaluate(base({ group: 1 }));
+  assert.strictEqual(r.group, 3);
+});
+
+test('группа 25 делится на 3 захода', () => {
+  const r = R.evaluate(base({ group: 25 }));
+  assert.strictEqual(r.sessions, 3);
+  assert.ok(r.sessionSize <= 10);
+  assert.ok(r.checklist.includes('split'));
+});
+
+test('учебная задача при опасном оборудовании заменяется', () => {
+  const r = R.evaluate(base({ show: ['task'], hazards: ['machines'] }));
+  assert.notStrictEqual(r.format, 'task');
+  assert.ok(r.notices.some(n => n.code === 'taskReplaced' && n.params.reason === 'hazard'));
+  assert.ok(r.checklist.includes('machines'));
+  assert.ok(r.checklist.includes('ppe'));
+});
+
+test('учебная задача без опасностей остаётся задачей', () => {
+  const r = R.evaluate(base({ show: ['task'], sphere: 'it' }));
+  assert.strictEqual(r.format, 'task');
+});
+
+test('1 час — только экскурсия', () => {
+  const r = R.evaluate(base({ hours: 1 }));
+  assert.strictEqual(r.format, 'excursion');
+});
+
+test('сумма минут программы всегда равна длительности', () => {
+  for (const format of [['process'], ['task'], ['numbers']]) {
+    for (const hours of [1, 2, 3, 4]) {
+      const r = R.evaluate(base({ show: format, hours, slot: 'holidays' }));
+      const sum = r.program.reduce((s, b) => s + b.minutes, 0);
+      assert.strictEqual(sum, r.hours * 60, `show=${format} hours=${hours}`);
+      assert.ok(r.program.every(b => b.minutes > 0));
+    }
+  }
+});
+
+test('ссылка-карточка: упаковка и распаковка дают то же самое (с кириллицей)', () => {
+  const a = R.sanitize(base({ org: 'ТОО «Ақтөбе Авто»' }));
+  const back = R.decodeCard(R.encodeCard(a));
+  assert.deepStrictEqual(back, a);
+});
+
+test('переводы: у казахского и русского одинаковые ключи', () => {
+  const { STR } = require('../js/i18n.js').I18N;
+  const ru = Object.keys(STR.ru).sort();
+  const kz = Object.keys(STR.kz).sort();
+  assert.deepStrictEqual(kz, ru);
+});
+
+test('демо-данные каталога проходят проверку без блокировок', () => {
+  const items = require('../data/probas.json');
+  for (const it of items) {
+    const r = R.evaluate(it);
+    assert.notStrictEqual(r.status, 'blocked', it.org);
+    assert.strictEqual(r.answers.demo, true, 'все записи каталога пока демо');
+  }
+});
+
+test('поддельная ссылка не ломает приложение', () => {
+  assert.strictEqual(R.decodeCard('%%%мусор'), null);
+  const r = R.sanitize({ sphere: '<script>', show: ['hack'], hours: 999 });
+  assert.strictEqual(r.sphere, 'other');
+  assert.deepStrictEqual(r.show, []);
+  assert.strictEqual(r.hours, 8);
+});

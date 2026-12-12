@@ -1,0 +1,67 @@
+[
+  {
+    "demo": true,
+    "org": "Автосервис «Демо-Мотор»",
+    "sphere": "auto",
+    "show": ["process", "equipment", "numbers"],
+    "hazards": ["machines"],
+    "hours": 2,
+    "group": 6,
+    "start": 11,
+    "slot": "saturday",
+    "mentor": true,
+    "salary": 200000
+  },
+  {
+    "demo": true,
+    "org": "IT-студия «Демо-Код»",
+    "sphere": "it",
+    "show": ["process", "task", "numbers"],
+    "hazards": [],
+    "hours": 3,
+    "group": 8,
+    "start": 10,
+    "slot": "saturday",
+    "mentor": true,
+    "salary": 250000
+  },
+  {
+    "demo": true,
+    "org": "Аптека «Демо-Фарм»",
+    "sphere": "med",
+    "show": ["process", "clients"],
+    "hazards": ["patients"],
+    "hours": 2,
+    "group": 5,
+    "start": 15,
+    "slot": "weekday",
+    "mentor": true,
+    "salary": 0
+  },
+  {
+    "demo": true,
+    "org": "Кофейня «Демо-Кофе»",
+    "sphere": "food",
+    "show": ["process", "clients", "task"],
+    "hazards": [],
+    "hours": 4,
+    "group": 12,
+    "start": 10,
+    "slot": "holidays",
+    "mentor": true,
+    "salary": 180000
+  },
+  {
+    "demo": true,
+    "org": "Завод «Демо-Металл»",
+    "sphere": "factory",
+    "show": ["process", "equipment", "task"],
+    "hazards": ["machines", "chemicals"],
+    "hours": 3,
+    "group": 20,
+    "start": 10,
+    "slot": "holidays",
+    "mentor": true,
+    "salary": 0
+  }
+]
