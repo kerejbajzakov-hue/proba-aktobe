@@ -213,7 +213,7 @@
           '<button class="btn" id="print">' + t('card.print') + '</button>' +
           '<a class="btn ghost" href="#/new/' + code + '">' + t('card.edit') + '</a>' +
         '</div>' +
-        signupForm(a);
+        signupForm(a, r);
     }
 
     app.innerHTML = html;
@@ -223,32 +223,41 @@
     var print = document.getElementById('print');
     if (print) print.addEventListener('click', function () { window.print(); });
     var sf = document.getElementById('signup');
-    if (sf) sf.addEventListener('submit', function (e) { e.preventDefault(); sendSignup(e.target, a, formatName); });
+    if (sf) sf.addEventListener('submit', function (e) { e.preventDefault(); sendSignup(e.target, a, r, formatName); });
   }
 
   // Форма для учителя: собирает только класс, число и дату — и открывает WhatsApp работодателя.
-  function signupForm(a) {
+  // Проверку заявки делает Rules.checkSignup: класс 8–11, от 3 учеников и не больше,
+  // чем принимает работодатель, и подтверждение, что всем уже есть 14 лет.
+  function signupForm(a, r) {
     var today = new Date().toISOString().slice(0, 10);
     var disabled = a.demo ? ' disabled' : '';
-    return '<form id="signup" class="box signup no-print">' +
+    var start = Math.min(5, r.group);
+    return '<form id="signup" class="box signup no-print" novalidate>' +
       '<h2>' + t('signup.title') + '</h2>' +
       '<div class="row">' +
-        field(t('signup.class'), '<select name="cls">' + [7, 8, 9, 10, 11].map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select>') +
-        field(t('signup.count'), '<input name="count" type="number" inputmode="numeric" min="3" max="40" value="5">') +
+        field(t('signup.class'), '<select name="cls">' + Rules.SIGNUP_CLASSES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select>') +
+        field(t('signup.count'), '<input name="count" type="number" inputmode="numeric" min="3" max="' + r.group + '" value="' + start + '">',
+          t('signup.capacity', { max: r.group })) +
       '</div>' +
       field(t('signup.date'), '<input name="date" type="date" min="' + today + '">') +
+      '<label class="check"><input type="checkbox" name="age14"> ' + t('signup.age') + '</label>' +
       '<small>' + t('signup.note') + '</small>' +
+      '<div id="signup-errors" role="alert"></div>' +
       (a.demo ? '<p class="demo">' + t('card.demo') + '</p>' : '') +
       '<button class="btn primary" type="submit"' + disabled + '>' + t('signup.send') + '</button>' +
     '</form>';
   }
 
-  function sendSignup(f, a, formatName) {
+  function sendSignup(f, a, r, formatName) {
     var phone = Rules.normalizePhone(a.phone);
     if (!phone) return;
+    var check = Rules.checkSignup(r, { cls: f.cls.value, count: f.count.value, age14: f.age14.checked });
+    var box = document.getElementById('signup-errors');
+    box.innerHTML = check.ok ? '' : listBox('bad', t('signup.fix'), check.errors.map(function (e) { return t('b.' + e.code, e.params); }));
+    if (!check.ok) return;
     var msg = t('signup.msg', {
-      format: formatName, org: a.org, cls: f.cls.value,
-      count: Math.max(3, Math.min(40, parseInt(f.count.value, 10) || 3)),
+      format: formatName, org: a.org, cls: check.cls, count: check.count,
       date: f.date.value || '—'
     });
     window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');

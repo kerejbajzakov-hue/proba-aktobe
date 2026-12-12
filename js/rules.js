@@ -263,8 +263,27 @@
     }
   }
 
+  // ---------- Заявка учителя ----------
+  // Проверяет заявку школы на конкретную пробу (r — результат evaluate).
+  // Пробы для 14–17 лет, поэтому записывают только 8–11 классы,
+  // и учитель подтверждает, что всем ученикам группы уже есть 14.
+  var SIGNUP_CLASSES = [8, 9, 10, 11];
+
+  function checkSignup(r, form) {
+    var count = parseInt(form.count, 10);
+    var cls = parseInt(form.cls, 10);
+    var errors = [];
+    if (SIGNUP_CLASSES.indexOf(cls) === -1) errors.push({ code: 'signupClass' });
+    if (!(count >= MIN_GROUP)) errors.push({ code: 'signupMin', params: { min: MIN_GROUP } });
+    else if (count > r.group) errors.push({ code: 'signupTooMany', params: { max: r.group } });
+    if (!form.age14) errors.push({ code: 'signupAge' });
+    return { ok: errors.length === 0, count: count, cls: cls, errors: errors };
+  }
+
   var api = {
     evaluate: evaluate,
+    checkSignup: checkSignup,
+    SIGNUP_CLASSES: SIGNUP_CLASSES,
     sanitize: sanitize,
     isValidBin: isValidBin,
     normalizePhone: normalizePhone,

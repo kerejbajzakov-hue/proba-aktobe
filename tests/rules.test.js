@@ -134,3 +134,38 @@ test('поддельная ссылка не ломает приложение',
   assert.deepStrictEqual(r.show, []);
   assert.strictEqual(r.hours, 8);
 });
+
+// ---------- Заявка учителя ----------
+const codes = (res) => res.errors.map((e) => e.code);
+
+test('Заявка учителя: нормальная заявка проходит', () => {
+  const r = R.evaluate(base({ group: 6 }));
+  const res = R.checkSignup(r, { cls: '9', count: '6', age14: true });
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(res.count, 6);
+});
+
+test('Заявка учителя: больше учеников, чем принимает работодатель, — отказ с лимитом', () => {
+  const r = R.evaluate(base({ group: 6 }));
+  const res = R.checkSignup(r, { cls: '9', count: '20', age14: true });
+  assert.deepStrictEqual(codes(res), ['signupTooMany']);
+  assert.strictEqual(res.errors[0].params.max, 6);
+});
+
+test('Заявка учителя: лимит учитывает все заходы, а не один', () => {
+  const r = R.evaluate(base({ group: 14 })); // 2 захода по 7
+  assert.strictEqual(R.checkSignup(r, { cls: '10', count: '14', age14: true }).ok, true);
+  assert.deepStrictEqual(codes(R.checkSignup(r, { cls: '10', count: '15', age14: true })), ['signupTooMany']);
+});
+
+test('Заявка учителя: меньше 3 учеников и пустое число — отказ', () => {
+  const r = R.evaluate(base());
+  assert.deepStrictEqual(codes(R.checkSignup(r, { cls: '9', count: '2', age14: true })), ['signupMin']);
+  assert.deepStrictEqual(codes(R.checkSignup(r, { cls: '9', count: '', age14: true })), ['signupMin']);
+});
+
+test('Заявка учителя: 7 класс и без подтверждения 14 лет — отказ', () => {
+  const r = R.evaluate(base());
+  assert.deepStrictEqual(codes(R.checkSignup(r, { cls: '7', count: '5', age14: false })), ['signupClass', 'signupAge']);
+  assert.deepStrictEqual(R.SIGNUP_CLASSES, [8, 9, 10, 11]);
+});
