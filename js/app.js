@@ -27,8 +27,22 @@
 
   function hh(h) { return (h < 10 ? '0' : '') + h + ':00'; }
 
+  // Android-приложение (Capacitor) открывает те же файлы, но с адреса https://localhost.
+  // Такую ссылку учитель у себя не откроет, поэтому в приложении
+  // ссылки на карточку ведут на сайт в интернете.
+  var NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  var PUBLIC_URL = 'https://kerejbajzakov-hue.github.io/proba-aktobe/';
+
   function cardUrl(code) {
-    return location.origin + location.pathname + '#/p/' + code;
+    var base = NATIVE ? PUBLIC_URL : location.origin + location.pathname;
+    return base + '#/p/' + code;
+  }
+
+  // WhatsApp и Telegram: на сайте — новая вкладка, в приложении — переход по адресу,
+  // который Android сам открывает в WhatsApp, Telegram или браузере.
+  function openExternal(url) {
+    if (NATIVE) location.href = url;
+    else window.open(url, '_blank', 'noopener');
   }
 
   // ---------- Шапка ----------
@@ -221,7 +235,11 @@
     var copy = document.getElementById('copy');
     if (copy) copy.addEventListener('click', function () { copyText(cardUrl(code), copy); });
     var print = document.getElementById('print');
-    if (print) print.addEventListener('click', function () { window.print(); });
+    if (print) print.addEventListener('click', function () {
+      // В Android-приложении window.print() не работает — печатаем через свой плагин Printer (MainActivity.java)
+      if (NATIVE && window.Capacitor.Plugins.Printer) window.Capacitor.Plugins.Printer.print();
+      else window.print();
+    });
     var sf = document.getElementById('signup');
     if (sf) sf.addEventListener('submit', function (e) { e.preventDefault(); sendSignup(e.target, a, r, formatName); });
   }
@@ -260,7 +278,7 @@
       format: formatName, org: a.org, cls: check.cls, count: check.count,
       date: f.date.value || '—'
     });
-    window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+    openExternal('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg));
   }
 
   function copyText(text, btn) {
@@ -335,8 +353,9 @@
   window.addEventListener('hashchange', route);
   route();
 
-  // Офлайн-режим: сохраняем файлы приложения в телефоне (работает только по https или localhost)
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  // Офлайн-режим: сохраняем файлы приложения в телефоне (работает только по https или localhost).
+  // В Android-приложении файлы и так лежат внутри APK — сервис-воркер там не нужен.
+  if (!NATIVE && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(function () { /* без офлайна тоже работает */ });
   }
 })();

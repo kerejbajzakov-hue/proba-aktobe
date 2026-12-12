@@ -9,3 +9,6 @@ Thumbs.db
 
 # Зависимости (сейчас их нет, но на будущее)
 node_modules/
+
+# Android: папка www/ собирается из файлов сайта (tools/build-www.js)
+www/
