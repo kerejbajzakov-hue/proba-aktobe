@@ -4,7 +4,7 @@
   "private": true,
   "description": "Сынақ / Проба — безопасные пробы профессий для подростков 14–17 лет у работодателей Актобе",
   "scripts": {
-    "test": "node --test tests/rules.test.js",
+    "test": "node --test tests/rules.test.js tests/sus.test.js",
     "start": "python -m http.server 8080"
   }
 }
