@@ -311,3 +311,15 @@ input:focus, select:focus { box-shadow: 0 0 0 4px var(--brand-soft); }
 .sheet-foot { position: sticky; bottom: 0; background: var(--surface); padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
 .sheet-foot .muted { margin: 0 0 4px; text-align: center; }
 .sheet-foot .btn { margin: 4px 0 0; }
+
+/* Поле числа с кнопками − и + */
+.stepper { display: grid; grid-template-columns: 48px 1fr 48px; gap: 6px; }
+.stepper input { text-align: center; -moz-appearance: textfield; }
+.stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.step-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; font-size: 22px; line-height: 1; color: var(--brand); cursor: pointer; }
+.step-btn:active { background: var(--bg); }
+.btn[hidden] { display: none; }
+.bottombar .btn[hidden] + .btn { flex: 1; }
+.tools.four { grid-template-columns: repeat(4, 1fr); }
+.next-step { margin: 4px 0 14px; padding: 12px 14px; background: var(--surface); border-left: 3px solid var(--brand); border-radius: 8px; font-size: 15px; }
+.sent { margin: 12px 0 0; padding: 12px 14px; border-radius: 10px; background: #e7f4ef; color: #0b5d52; font-weight: 600; font-size: 15px; }

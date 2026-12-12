@@ -199,3 +199,15 @@ test('Заявка учителя: без даты можно, неверная 
   assert.deepStrictEqual(codes(R.checkSignup(r, Object.assign({ date: '2027-02-31' }, ok))), ['signupDate']);
   assert.strictEqual(R.checkSignup(r, Object.assign({ date: '2027-01-05' }, ok)).date, '05.01.2027');
 });
+
+test('Даты для учителя: только подходящие дни, с завтрашнего, для каникул — пусто', () => {
+  // 13.12.2026 — воскресенье
+  assert.deepStrictEqual(R.upcomingDates('saturday', '2026-12-13', 3), ['2026-12-19', '2026-12-26', '2027-01-02']);
+  assert.deepStrictEqual(R.upcomingDates('weekday', '2026-12-18', 3), ['2026-12-21', '2026-12-22', '2026-12-23']);
+  assert.deepStrictEqual(R.upcomingDates('holidays', '2026-12-13', 3), []);
+  // Каждая предложенная дата проходит проверку заявки
+  const sat = R.evaluate(base({ slot: 'saturday' }));
+  R.upcomingDates('saturday', '2026-12-13', 6).forEach((date) => {
+    assert.strictEqual(R.checkSignup(sat, { cls: '9', count: '5', age14: true, today: '2026-12-13', date }).ok, true);
+  });
+});

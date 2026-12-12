@@ -304,9 +304,26 @@
     return s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4);
   }
 
+  // Ближайшие n дат, подходящих под слот работодателя, начиная с завтрашнего дня.
+  // Учитель выбирает дату из списка — и не может ошибиться днём недели.
+  // Для каникул дни заранее не известны — пустой список (тогда страница показывает обычный календарь).
+  function upcomingDates(slot, today, n) {
+    var d = parseDate(today);
+    if (!d || (slot !== 'weekday' && slot !== 'saturday')) return [];
+    var out = [];
+    while (out.length < n) {
+      d = new Date(d.getTime() + 864e5); // +1 день
+      var day = d.getUTCDay();
+      var fits = slot === 'saturday' ? day === 6 : day !== 0 && day !== 6;
+      if (fits) out.push(d.toISOString().slice(0, 10));
+    }
+    return out;
+  }
+
   var api = {
     evaluate: evaluate,
     checkSignup: checkSignup,
+    upcomingDates: upcomingDates,
     SIGNUP_CLASSES: SIGNUP_CLASSES,
     sanitize: sanitize,
     isValidBin: isValidBin,

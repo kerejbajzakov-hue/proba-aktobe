@@ -134,7 +134,7 @@
   function viewForm(code) {
     renderHeader(t('form.title'));
     // Если пришли «изменить ответы», подставляем старые
-    var a = (code && Rules.decodeCard(code)) || Rules.sanitize({ show: ['process'], mentor: true });
+    var a = (code && Rules.decodeCard(code)) || (!code && loadDraft()) || Rules.sanitize({ show: ['process'], mentor: true });
 
     function options(values, current, label) {
       return values.map(function (v) {
@@ -143,7 +143,7 @@
     }
     var sphereOptions = options(Rules.SPHERES, a.sphere, function (s) { return esc(I18N.sphere(s).name); });
     var slotOptions = options(['saturday', 'weekday', 'holidays'], a.slot, function (s) { return t('slot.' + s); });
-    var hourOptions = options([1, 2, 3, 4], a.hours, function (h) { return h; });
+    var hourOptions = options([1, 2, 3, 4], a.hours, function (h) { return t('form.hoursN', { n: h }); });
     var startOptions = options([9, 10, 11, 12, 13, 14, 15, 16, 17], a.start, hh);
 
     function step(n, body) {
@@ -169,10 +169,10 @@
             field(t('form.start'), '<select name="start">' + startOptions + '</select>', '', 'start') +
             field(t('form.hours'), '<select name="hours">' + hourOptions + '</select>', '', 'hours') +
           '</div>' +
-          field(t('form.group'), '<input name="group" type="number" inputmode="numeric" min="1" max="40" value="' + a.group + '">', '', 'group')) +
+          field(t('form.group'), stepper('group', a.group, 1, 40), '', 'group')) +
         step(4,
           '<div data-field="mentor"><label class="check strong"><input type="checkbox" name="mentor"' + (a.mentor ? ' checked' : '') + '> ' + t('form.mentor') + '</label></div>' +
-          field(t('form.salary'), '<input name="salary" type="number" inputmode="numeric" min="0" step="10000" value="' + (a.salary || '') + '">', t('form.salaryHint'), 'salary')) +
+          field(t('form.salary'), '<input name="salary" type="number" inputmode="numeric" min="0" step="10000" placeholder="' + t('form.salaryPh') + '" value="' + (a.salary || '') + '">', t('form.salaryHint'), 'salary')) +
       '</form>';
     dock.innerHTML =
       '<div class="bottombar">' +
@@ -192,6 +192,7 @@
         if (!el.hidden && dir) animate(el, dir);
       });
       document.getElementById('progress-bar').style.width = (n / STEPS * 100) + '%';
+      document.getElementById('prev').hidden = n === 1;
       document.getElementById('next').textContent = n === STEPS ? t('form.submit') : t('form.next');
       window.scrollTo(0, 0);
     }
@@ -226,7 +227,11 @@
       if (first) first.focus();
     }
 
+    // Черновик: если телефон выгрузит страницу (ушли в WhatsApp посмотреть БИН), ответы не пропадут
+    function keepDraft() { saveDraft(Rules.encodeCard(Rules.sanitize(readForm(f)))); }
+    f.addEventListener('change', keepDraft);
     f.addEventListener('input', function (e) {
+      keepDraft();
       var box = e.target.closest && e.target.closest('.has-error');
       if (box) { box.classList.remove('has-error'); var er = box.querySelector('.err'); if (er) er.parentNode.removeChild(er); }
     });
@@ -252,11 +257,33 @@
         return;
       }
       createdCode = Rules.encodeCard(result.answers);
+      saveDraft('');
       location.hash = '#/p/' + createdCode;
     });
 
     show(1);
   }
+
+  // Черновик анкеты хранится только в sessionStorage — он стирается, когда вкладку закрывают
+  var DRAFT = 'proba-draft';
+  function saveDraft(code) { try { if (code) sessionStorage.setItem(DRAFT, code); else sessionStorage.removeItem(DRAFT); } catch (e) {} }
+  function loadDraft() { try { return Rules.decodeCard(sessionStorage.getItem(DRAFT) || ''); } catch (e) { return null; } }
+
+  // Поле числа с кнопками «−» и «+»: на телефоне не нужно открывать клавиатуру
+  function stepper(name, value, min, max) {
+    return '<div class="stepper">' +
+      '<button type="button" class="step-btn" data-inc="-1" aria-label="−1">−</button>' +
+      '<input name="' + name + '" type="number" inputmode="numeric" min="' + min + '" max="' + max + '" value="' + value + '">' +
+      '<button type="button" class="step-btn" data-inc="1" aria-label="+1">+</button></div>';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-inc]');
+    if (!b) return;
+    var input = b.parentNode.querySelector('input');
+    var v = (parseInt(input.value, 10) || 0) + +b.getAttribute('data-inc');
+    input.value = Math.max(+input.min, Math.min(+input.max, v));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 
   // name — имя поля для показа ошибки под ним (data-field)
   function field(label, input, hint, name) {
@@ -346,9 +373,10 @@
     var url = cardUrl(code);
     var shareText = t('share.msg', { format: formatName, org: a.org, url: url });
     var waShare = 'https://wa.me/?text=' + encodeURIComponent(shareText);
+    var employer = code === createdCode;
     var actions = !ready ? '' :
-      '<div class="tools no-print">' +
-        tool('a', 'target="_blank" rel="noopener" href="' + waShare + '"', TOOL.chat, 'WhatsApp') +
+      '<div class="tools no-print' + (employer ? ' four' : '') + '">' +
+        (employer ? '' : tool('a', 'target="_blank" rel="noopener" href="' + waShare + '"', TOOL.chat, 'WhatsApp')) +
         tool('a', 'target="_blank" rel="noopener" href="https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(shareText) + '"', TOOL.send, 'Telegram') +
         tool('button', 'type="button" id="copy"', TOOL.link, t('card.copyShort')) +
         tool('button', 'type="button" id="print"', TOOL.print, t('card.printShort')) +
@@ -357,7 +385,6 @@
 
     // Главная кнопка внизу экрана (в зоне большого пальца):
     // работодатель, только что создавший пробу, — отправляет её в школу; учитель — записывает класс.
-    var employer = code === createdCode;
     var bar = !ready ? '' : '<div class="bottombar no-print">' + (employer
       ? '<a class="btn primary" target="_blank" rel="noopener" href="' + waShare + '">' + t('card.share') + '</a>'
       : '<button class="btn primary" type="button" id="to-signup">' + t('card.toSignup') + '</button>') + '</div>';
@@ -367,6 +394,7 @@
       '<p class="status ' + r.status + '">' + t('status.' + r.status) + '</p>' +
       '<h1>' + esc(a.org) + '</h1>' +
       '<p class="lead">' + esc(sp.name) + '</p>' +
+      (employer && ready ? '<p class="next-step no-print">' + t('card.nextStep') + '</p>' : '') +
       '<section class="summary">' +
         '<h2>' + formatName + '</h2><p>' + t('format.desc.' + r.format) + '</p>' +
         '<dl>' +
@@ -451,6 +479,8 @@
     var today = localToday();
     var disabled = a.demo ? ' disabled' : '';
     var start = Math.min(5, r.group);
+    // Будни и субботы — готовый список ближайших подходящих дат; каникулы — обычный календарь
+    var dates = Rules.upcomingDates(a.slot, today, a.slot === 'saturday' ? 6 : 10);
     return '<dialog id="sheet" class="sheet no-print" aria-labelledby="sheet-title"><form id="signup" novalidate>' +
       '<div class="sheet-head"><h2 id="sheet-title">' + t('signup.title') + '</h2>' +
         '<button class="icon-btn" type="button" data-close aria-label="' + t('signup.close') + '">' +
@@ -458,18 +488,28 @@
       '<div class="sheet-body">' +
         '<div class="row">' +
           field(t('signup.class'), '<select name="cls">' + Rules.SIGNUP_CLASSES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select>') +
-          field(t('signup.count', { max: r.group }), '<input name="count" type="number" inputmode="numeric" min="3" max="' + r.group + '" value="' + start + '">') +
+          field(t('signup.count', { max: r.group }), stepper('count', start, 3, r.group)) +
         '</div>' +
-        field(t('signup.date'), '<input name="date" type="date" min="' + today + '">') +
+        field(t('signup.date'), dates.length
+          ? '<select name="date"><option value="">' + t('signup.dateLater') + '</option>' +
+              dates.map(function (d) { return '<option value="' + d + '">' + dayLabel(d) + '</option>'; }).join('') + '</select>'
+          : '<input name="date" type="date" min="' + today + '">') +
         '<label class="check"><input type="checkbox" name="age14"> ' + t('signup.age') + '</label>' +
         '<p class="muted">' + t('signup.note') + '</p>' +
         '<div id="signup-errors" role="alert"></div>' +
+        '<p id="signup-sent" class="sent" hidden>' + t('signup.sent') + '</p>' +
       '</div>' +
       '<div class="sheet-foot">' +
         (a.demo ? '<p class="muted">' + t('signup.demoOff') + '</p>' : '') +
         '<button class="btn primary" type="submit"' + disabled + '>' + t('signup.send') + '</button>' +
       '</div>' +
     '</form></dialog>';
+  }
+
+  // '2026-12-19' → «Сб, 19 декабря» на языке интерфейса
+  function dayLabel(iso) {
+    var d = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)));
+    return t('day.' + d.getUTCDay()) + ', ' + d.getUTCDate() + ' ' + t('month.' + d.getUTCMonth());
   }
 
   function sendSignup(f, a, r, formatName) {
@@ -484,6 +524,7 @@
       date: check.date || '—'
     });
     openExternal('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg));
+    document.getElementById('signup-sent').hidden = false;
   }
 
   function copyText(text, btn) {
