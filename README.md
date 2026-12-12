@@ -43,6 +43,7 @@
 
 - **Живая ссылка:** https://kerejbajzakov-hue.github.io/proba-aktobe/
 - **Android-приложение (APK):** [ЗАПОЛНИТЬ: ссылка на APK в GitHub Releases]. Около 820 КБ, Android 8.0 и новее, работает без интернета.
+- **Репозиторий:** https://github.com/kerejbajzakov-hue/proba-aktobe
 - **Локально:** `python -m http.server 8080` в папке проекта, затем открыть http://localhost:8080
 - **Тесты:** `npm test` (нужен Node.js 18+)
 - **Собрать APK:** `npm install`, затем `npm run android:apk` (нужны Android SDK и Java 21). Готовый файл: `android/app/build/outputs/apk/release/app-release.apk`. Для подписи нужен ключ `android/proba-release.jks` и `android/keystore.properties` — в git их нет, они хранятся у команды.
