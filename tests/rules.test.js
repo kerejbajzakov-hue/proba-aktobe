@@ -308,9 +308,11 @@ test('Заявка учителя: без школы — отказ', () => {
   assert.deepStrictEqual(codes(R.checkSignup(r, { school: ' ', cls: '9', count: '5', age14: true })), ['signupSchool']);
 });
 
-test('Города: 10 штук, у каждого есть название на двух языках, неизвестный город — город пилота', () => {
+test('Города: без Астаны, Алматы и Шымкента, у каждого есть название на двух языках, неизвестный город — город пилота', () => {
   const { I18N } = require('../js/i18n.js');
-  assert.strictEqual(R.CITIES.length, 10);
+  assert.strictEqual(R.CITIES[0], 'aktobe');
+  // Условие кейса: место — не Астана, не Алматы и не Шымкент
+  ['astana', 'almaty', 'shymkent'].forEach((c) => assert.ok(!R.CITIES.includes(c), c));
   for (const c of R.CITIES) assert.ok(I18N.CITY[c].ru && I18N.CITY[c].kz, c);
   assert.deepStrictEqual(Object.keys(I18N.CITY), R.CITIES);
   assert.strictEqual(R.sanitize({}).city, 'aktobe'); // старые ссылки без города

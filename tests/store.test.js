@@ -55,6 +55,6 @@ test('Город: запоминается, чужое значение не п�
   m.setItem('synau-city', 'paris');
   assert.strictEqual(Store.create(m).getCity(), '');
   const s = Store.create(null);
-  s.setCity('astana');
-  assert.strictEqual(s.getCity(), 'astana');
+  s.setCity('taraz');
+  assert.strictEqual(s.getCity(), 'taraz');
 });

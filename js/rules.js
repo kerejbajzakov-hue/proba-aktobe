@@ -26,8 +26,9 @@
   var MAX_ABOUT = 300;      // длина описания: оно едет в ссылке, а длинные ссылки рвутся в мессенджерах
   var MAX_DATES = 20;
 
-  // Города. Первый — город пилота: он же подставляется в старые ссылки, где города ещё не было
-  var CITIES = ['aktobe', 'karaganda', 'astana', 'almaty', 'oral', 'atyrau', 'kostanay', 'pavlodar', 'oskemen', 'taraz'];
+  // Города. Астаны, Алматы и Шымкента нет намеренно: молодёжь уезжает туда, а мы помогаем остальным городам.
+  // Первый — город пилота: он же подставляется в старые ссылки, где города ещё не было
+  var CITIES = ['aktobe', 'karaganda', 'oral', 'atyrau', 'kostanay', 'pavlodar', 'oskemen', 'taraz'];
   var SPHERES = ['med', 'auto', 'it', 'food', 'factory', 'trade', 'build', 'edu', 'agro', 'finance', 'other'];
   var SHOW = ['process', 'clients', 'equipment', 'numbers', 'task'];
   var HAZARDS = ['machines', 'chemicals', 'height', 'transport', 'patients', 'data', 'hot', 'sharp', 'animals'];
