@@ -119,12 +119,15 @@
   function placeCard(a, href, photo, tag) {
     var r = Rules.evaluate(a);
     function fact(label, value) { return '<span><small>' + label + '</small><b>' + value + '</b></span>'; }
-    return '<a class="place" href="' + href + '">' + cover(a, photo) +
-      '<span class="place-text">' +
+    return '<a class="place" href="' + href + '">' +
+      '<span class="place-top">' + cover(a, photo) +
+        '<span class="place-title"><small>' + sphereName(a) + '</small><strong>' + esc(a.org) + '</strong></span>' +
         (tag ? '<em class="tag">' + tag + '</em>' : '') +
-        '<strong>' + esc(a.org) + '</strong>' +
-        '<small>' + sphereName(a) + ' · ' + t('format.' + r.format) + '</small>' +
+      '</span>' +
+      '<span class="place-text">' +
+        '<b>' + t('format.' + r.format) + '</b>' +
         (a.about ? '<span class="place-about">' + esc(a.about) + '</span>' : '') +
+        '<span class="place-more">' + t('home.more') + CHEVRON + '</span>' +
       '</span>' +
       '<span class="place-facts">' +
         fact(t('home.lblNearest'), whenText(a)) +
@@ -139,6 +142,7 @@
 
   var placesCache = null; // общий список загружаем один раз
   var filter = '';      // выбранная сфера; '' — все
+  var homeScroll = 0;   // где человек остановился на главной: после «назад» возвращаем его туда же
 
   function getJson(url) {
     return fetch(url).then(function (res) {
@@ -169,13 +173,46 @@
 
   function viewHome() {
     renderHeader();
+    var business = document.getElementById('business').getAttribute('href'); // анкета или список своих
     app.innerHTML =
-      '<h1 class="home-title">' + t('home.title') + '</h1>' +
-      '<p class="lead">' + t('home.lead') + '</p>' +
-      '<div id="filters" class="chips scroll"></div>' +
-      '<div id="list" class="places"></div>' +
-      '<p class="muted">' + t('home.demoNote') + '</p>' +
-      '<a class="note-link" href="#/safety">' + SHIELD + '<span>' + t('home.noreg') + '</span>' + CHEVRON + '</a>';
+      '<section class="splash sky-' + Art.daytime(new Date().getHours()) + '">' + Art.scene() +
+        '<div class="wrap">' +
+          '<p class="overline">' + t('home.over') + '</p>' +
+          '<h1>' + t('home.hero') + '</h1>' +
+          '<div class="orbit" id="orbit" role="group" aria-label="' + t('home.pick') + '">' +
+            '<div class="orb">' + Art.ball() + '<span id="orb-icon"></span></div>' +
+            TRY.map(function (x, i) {
+              return '<button type="button" class="spot" data-spot="' + i + '" aria-label="' + esc(I18N.sphere(x.sphere).roles[x.role]) + '">' + icon(SPHERE_ICON[x.sphere]) + '</button>';
+            }).join('') +
+          '</div>' +
+          '<div id="try" class="try"></div>' +
+          '<button class="btn primary" type="button" id="go">' + t('home.go') + '</button>' +
+        '</div></section>' +
+      '<section class="wrap" id="choose">' +
+        '<h2 class="home-title">' + t('home.title') + '</h2>' +
+        '<div id="filters" class="chips scroll"></div>' +
+        '<div id="list" class="places"></div>' +
+        '<p class="muted">' + t('home.demoNote') + '</p>' +
+      '</section>' +
+      '<section class="wrap"><h2 class="home-title">' + t('how.title') + '</h2><ol class="how">' +
+        [1, 2, 3].map(function (n) {
+          return '<li><i>0' + n + '</i><strong>' + t('how.' + n) + '</strong><p>' + t('how.' + n + 't') + '</p></li>';
+        }).join('') + '</ol></section>' +
+      '<section class="band"><div class="wrap">' +
+        Art.shanyrak() +
+        '<p class="overline">' + t('nav.business') + '</p>' +
+        '<h2 class="home-title">' + t('biz.title') + '</h2>' +
+        '<p>' + t('biz.text') + '</p>' +
+        '<a class="btn primary" href="' + business + '">' + t(business === '#/my' ? 'my.title' : 'biz.go') + '</a>' +
+      '</div></section>' +
+      '<div class="wrap"><a class="note-link" href="#/safety">' + SHIELD + '<span>' + t('home.noreg') + '</span>' + CHEVRON + '</a></div>';
+    startOrbit();
+    document.getElementById('go').addEventListener('click', function () {
+      // Профессию выбрали на шаре — сразу включаем этот фильтр в списке
+      var chip = tryPicked && document.querySelector('#filters [data-sphere="' + TRY[tryNow].sphere + '"]');
+      if (chip) chip.click();
+      document.querySelector('#choose h2').scrollIntoView({ behavior: 'smooth' });
+    });
 
     // Сначала свои предприятия (они в памяти устройства), потом общий список
     var mine = Store.list().map(function (b) {
@@ -193,7 +230,63 @@
       // Вернулись на главную с выбранной сферой — прокручиваем фильтр к ней
       var on = document.querySelector('#filters [aria-pressed="true"]');
       if (on) on.parentNode.scrollLeft = on.offsetLeft - 16;
+      window.scrollTo(0, homeScroll);
+      paintHeader();
     }, function () { drawPlaces(mine, '<div class="box bad">' + t('catalog.error') + '</div>'); });
+  }
+
+  // ---------- Шар на первом экране ----------
+  // Пять профессий стоят на орбите. Выбранная приезжает вниз, шар меняет цвет и значок,
+  // а под ним написано, что можно попробовать. Тексты те же, что в программе (i18n.js).
+  var TRY = [
+    { sphere: 'food', role: 1, color: '#ffa04d' },
+    { sphere: 'auto', role: 0, color: '#4fc3ff' },
+    { sphere: 'it', role: 0, color: '#a98bff' },
+    { sphere: 'med', role: 0, color: '#ff7d9c' },
+    { sphere: 'factory', role: 2, color: '#4be3b5' }
+  ];
+  var tryNow = 0;        // какая профессия сейчас внизу
+  var tryPicked = false; // человек выбрал сам — больше не крутим автоматически
+  var tryTimer = null;
+
+  function startOrbit() {
+    var box = document.getElementById('orbit');
+    var turn = 0; // на сколько градусов уже повёрнута орбита
+    tryPicked = false;
+
+    function show(n) {
+      // Крутим в ту сторону, куда ближе: шагов вперёд или назад не больше двух
+      var steps = (n - tryNow + 5) % 5;
+      turn -= (steps > 2 ? steps - 5 : steps) * 72;
+      tryNow = n;
+      var x = TRY[n], sp = I18N.sphere(x.sphere);
+      document.querySelector('.splash').style.setProperty('--orb', x.color);
+      [].forEach.call(box.querySelectorAll('.spot'), function (b, i) {
+        b.style.setProperty('--a', (180 + i * 72 + turn) + 'deg');
+        b.setAttribute('aria-pressed', i === n);
+      });
+      document.getElementById('orb-icon').innerHTML = icon(SPHERE_ICON[x.sphere]);
+      document.getElementById('try').innerHTML = '<strong>' + esc(sp.roles[x.role]) + '</strong><p>' + t('home.try', { action: esc(sp.safeAction) }) + '</p>';
+      document.getElementById('go').textContent = tryPicked ? t('home.goSphere', { name: sp.name }) : t('home.go');
+    }
+
+    function next() {
+      if (tryPicked || !document.contains(box)) return; // ушли с главной или выбрали сами
+      if (!document.hidden && window.scrollY < 300) show((tryNow + 1) % 5);
+      tryTimer = setTimeout(next, 4200);
+    }
+
+    turn = -tryNow * 72;
+    show(tryNow);
+    clearTimeout(tryTimer);
+    // Кто просил систему «уменьшить движение» — крутит только сам
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) tryTimer = setTimeout(next, 4200);
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('.spot');
+      if (!b) return;
+      tryPicked = true;
+      show(+b.getAttribute('data-spot'));
+    });
   }
 
   function drawPlaces(items, after) {
@@ -802,9 +895,9 @@
     app.innerHTML =
       (Rules.isTest(a) ? '<div class="demo">' + t('card.demo') + '</div>' : '') +
       (!ready ? '<p class="status blocked">' + t('status.blocked') + '</p>' : '') +
-      '<section class="hero">' + cover(a, photo) +
-        '<p class="overline">' + sphereName(a) + '</p>' +
-        '<h1>' + esc(a.org) + '</h1>' +
+      '<section class="hero"><div class="hero-top">' + cover(a, photo) +
+        '<div class="hero-title"><p class="overline">' + sphereName(a) + '</p>' +
+        '<h1>' + esc(a.org) + '</h1></div></div>' +
         (a.about ? '<p class="about">' + esc(a.about) + '</p>' : '') +
         (business && (!photo || !a.about) ? '<a class="btn small no-print" href="#/new/' + business.id + '/5">' + t('my.photo') + '</a>' : '') +
         '<div class="format"><strong>' + formatName + '</strong><span>' + t('format.desc.' + r.format) + '</span>' +
@@ -1019,6 +1112,7 @@
   function route() {
     var h = location.hash.replace(/^#\/?/, '');
     var dir = direction(h);
+    if (document.body.classList.contains('page-home')) homeScroll = window.scrollY;
     dock.innerHTML = '';
     var parts = h.split('/');
     var intro = !I18N.hasChosen() && parts[0] === '';
@@ -1037,7 +1131,14 @@
     else viewHome();
     animate(app, dir);
     window.scrollTo(0, 0);
+    paintHeader();
   }
+
+  // На главной шапка прозрачная, пока за ней небо; после прокрутки — тёмная, чтобы текст читался
+  function paintHeader() {
+    document.querySelector('header').classList.toggle('is-clear', document.body.classList.contains('page-home') && window.scrollY < 60);
+  }
+  window.addEventListener('scroll', paintHeader, { passive: true });
 
   document.getElementById('lang').addEventListener('click', function () {
     I18N.setLang(I18N.getLang() === 'ru' ? 'kz' : 'ru');
