@@ -359,10 +359,11 @@
     var sp = I18N.sphere(a.sphere);
     var formatName = t('format.' + r.format);
 
+    // Программа — лента времени: время слева, точка на линии, что происходит и сколько минут
     var program = r.program.map(function (b) {
-      return '<li><time>' + b.at + '</time><span>' +
+      return '<li><time>' + b.at + '</time><i aria-hidden="true"></i><div>' +
         t('p.' + b.key, { safeAction: esc(sp.safeAction), task: esc(sp.task) }) +
-        '</span><em>' + t('card.min', { n: b.minutes }) + '</em></li>';
+        '<em>' + t('card.min', { n: b.minutes }) + '</em></div></li>';
     }).join('');
 
     var groupLine = r.sessions > 1
@@ -389,29 +390,37 @@
       ? '<a class="btn primary" target="_blank" rel="noopener" href="' + waShare + '">' + t('card.share') + '</a>'
       : '<button class="btn primary" type="button" id="to-signup">' + t('card.toSignup') + '</button>') + '</div>';
 
+    // Главные факты — крупно, чтобы учитель за секунду понял «когда» и «сколько»
+    function fact(label, value, sub, wide) {
+      return '<div' + (wide ? ' class="wide"' : '') + '><dt>' + label + '</dt><dd>' + value +
+        (sub ? '<small>' + sub + '</small>' : '') + '</dd></div>';
+    }
+
     var html =
       (a.demo ? '<div class="demo">' + t('card.demo') + '</div>' : '') +
-      '<p class="status ' + r.status + '">' + t('status.' + r.status) + '</p>' +
-      '<h1>' + esc(a.org) + '</h1>' +
-      '<p class="lead">' + esc(sp.name) + '</p>' +
-      (employer && ready ? '<p class="next-step no-print">' + t('card.nextStep') + '</p>' : '') +
-      '<section class="summary">' +
-        '<h2>' + formatName + '</h2><p>' + t('format.desc.' + r.format) + '</p>' +
-        '<dl>' +
-          '<div><dt>' + t('card.lblWhen') + '</dt><dd>' + t('slot.' + a.slot) + ', ' + hh(r.start) + '–' + hh(r.end) + '</dd></div>' +
-          '<div><dt>' + t('card.lblGroup') + '</dt><dd>' + (r.sessions > 1 ? groupLine : t('card.upTo', { size: r.group })) + '</dd></div>' +
-          (a.salary ? '<div><dt>' + t('card.lblSalary') + '</dt><dd>' + a.salary.toLocaleString('ru-RU') + ' ₸</dd></div>' : '') +
+      (r.status === 'blocked' ? '<p class="status blocked">' + t('status.blocked') + '</p>' : '') +
+      '<section class="hero">' +
+        '<p class="overline">' + esc(sp.name) + '</p>' +
+        '<h1>' + esc(a.org) + '</h1>' +
+        '<div class="format"><strong>' + formatName + '</strong><span>' + t('format.desc.' + r.format) + '</span></div>' +
+        '<dl class="facts">' +
+          fact(t('card.lblWhen'), t('slot.' + a.slot), hh(r.start) + '–' + hh(r.end)) +
+          fact(t('card.lblGroup'), t('card.upTo', { size: r.group }), r.sessions > 1 ? groupLine : '') +
+          (a.salary ? fact(t('card.lblSalary'), a.salary.toLocaleString('ru-RU') + ' ₸', '', true) : '') +
         '</dl>' +
       '</section>' +
+      (employer && ready ? '<p class="next-step no-print">' + t('card.nextStep') + '</p>' : '') +
       listBox('bad', t('card.blockers'), r.blockers.map(function (b) { return t('b.' + b.code); })) +
-      listBox('info', t('card.notices'), r.notices.map(noticeText)) +
+      // «Что мы поправили» — объяснение для работодателя; учителю итог уже виден в фактах и чек-листе
+      (employer ? listBox('info', t('card.notices'), r.notices.map(noticeText)) : '') +
       actions +
+      '<h2 class="sec">' + t('card.program') + '</h2>' +
+      '<ol class="timeline">' + program + '</ol>' +
       '<div class="folds">' +
-        fold(t('card.program'), hh(r.start) + '–' + hh(r.end), '<ol class="program">' + program + '</ol>') +
         fold(t('card.checklist'), r.checklist.length, '<ul class="ticks">' + r.checklist.map(function (c) { return '<li>' + t('c.' + c) + '</li>'; }).join('') + '</ul>') +
         fold(t('card.roles'), sp.roles.length, '<ul class="ticks plain">' + sp.roles.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>') +
       '</div>' +
-      (!a.demo && a.bin ? '<p class="muted">' + t('card.bin', { bin: esc(a.bin) }) + '</p>' : '');
+      (!a.demo && a.bin ? '<p class="muted bin">' + t('card.bin', { bin: esc(a.bin) }) + '</p>' : '');
 
     app.innerHTML = html;
     // Шторка с записью класса живёт в #dock рядом с нижней кнопкой и исчезает вместе с ней при смене экрана
