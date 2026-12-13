@@ -1117,6 +1117,7 @@
               dates.map(function (d) { return '<option value="' + d + '">' + dayLabel(d) + '</option>'; }).join('') + '</select>'
           : '<input name="date" type="date" min="' + today + '">') +
         '<label class="check"><input type="checkbox" name="age14"> ' + t('signup.age') + '</label>' +
+        '<label class="check"><input type="checkbox" name="adult"> ' + t('signup.adult') + '</label>' +
         '<p class="muted">' + t('signup.note') + '</p>' +
         '<div id="signup-errors" role="alert"></div>' +
         '<div id="signup-sent" class="sent" role="status" hidden></div>' +
@@ -1134,7 +1135,7 @@
   }
 
   function sendSignup(f, a, r, formatName) {
-    var check = Rules.checkSignup(r, { school: f.school.value, cls: f.cls.value, count: f.count.value, age14: f.age14.checked, date: f.date.value, today: localToday() });
+    var check = Rules.checkSignup(r, { school: f.school.value, cls: f.cls.value, count: f.count.value, age14: f.age14.checked, adult: f.adult.checked, date: f.date.value, today: localToday() });
     var box = document.getElementById('signup-errors');
     box.innerHTML = check.ok ? '' : listBox('bad', t('signup.fix'), check.errors.map(function (e) { return t('b.' + e.code, e.params); }));
     if (!check.ok) return;

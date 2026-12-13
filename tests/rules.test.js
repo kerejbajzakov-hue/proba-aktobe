@@ -141,33 +141,40 @@ const codes = (res) => res.errors.map((e) => e.code);
 
 test('Заявка учителя: нормальная заявка проходит', () => {
   const r = R.evaluate(base({ group: 6 }));
-  const res = R.checkSignup(r, { school: 'Школа 1', cls: '9', count: '6', age14: true });
+  const res = R.checkSignup(r, { school: 'Школа 1', cls: '9', count: '6', age14: true, adult: true });
   assert.strictEqual(res.ok, true);
   assert.strictEqual(res.count, 6);
 });
 
 test('Заявка учителя: больше учеников, чем принимает работодатель, — отказ с лимитом', () => {
   const r = R.evaluate(base({ group: 6 }));
-  const res = R.checkSignup(r, { school: 'Школа 1', cls: '9', count: '20', age14: true });
+  const res = R.checkSignup(r, { school: 'Школа 1', cls: '9', count: '20', age14: true, adult: true });
   assert.deepStrictEqual(codes(res), ['signupTooMany']);
   assert.strictEqual(res.errors[0].params.max, 6);
 });
 
 test('Заявка учителя: лимит учитывает все заходы, а не один', () => {
   const r = R.evaluate(base({ group: 14 })); // 2 захода по 7
-  assert.strictEqual(R.checkSignup(r, { school: 'Школа 1', cls: '10', count: '14', age14: true }).ok, true);
-  assert.deepStrictEqual(codes(R.checkSignup(r, { school: 'Школа 1', cls: '10', count: '15', age14: true })), ['signupTooMany']);
+  assert.strictEqual(R.checkSignup(r, { school: 'Школа 1', cls: '10', count: '14', age14: true, adult: true }).ok, true);
+  assert.deepStrictEqual(codes(R.checkSignup(r, { school: 'Школа 1', cls: '10', count: '15', age14: true, adult: true })), ['signupTooMany']);
 });
 
 test('Заявка учителя: меньше 3 учеников и пустое число — отказ', () => {
   const r = R.evaluate(base());
-  assert.deepStrictEqual(codes(R.checkSignup(r, { school: 'Школа 1', cls: '9', count: '2', age14: true })), ['signupMin']);
-  assert.deepStrictEqual(codes(R.checkSignup(r, { school: 'Школа 1', cls: '9', count: '', age14: true })), ['signupMin']);
+  assert.deepStrictEqual(codes(R.checkSignup(r, { school: 'Школа 1', cls: '9', count: '2', age14: true, adult: true })), ['signupMin']);
+  assert.deepStrictEqual(codes(R.checkSignup(r, { school: 'Школа 1', cls: '9', count: '', age14: true, adult: true })), ['signupMin']);
+});
+
+test('Заявка учителя: без ответственного взрослого — отказ (интервью №1)', () => {
+  const r = R.evaluate(base());
+  const form = { school: 'Школа 1', cls: '9', count: '5', age14: true };
+  assert.deepStrictEqual(codes(R.checkSignup(r, form)), ['signupAdult']);
+  assert.strictEqual(R.checkSignup(r, Object.assign({ adult: true }, form)).ok, true);
 });
 
 test('Заявка учителя: 7 класс и без подтверждения 14 лет — отказ', () => {
   const r = R.evaluate(base());
-  assert.deepStrictEqual(codes(R.checkSignup(r, { school: 'Школа 1', cls: '7', count: '5', age14: false })), ['signupClass', 'signupAge']);
+  assert.deepStrictEqual(codes(R.checkSignup(r, { school: 'Школа 1', cls: '7', count: '5', age14: false, adult: true })), ['signupClass', 'signupAge']);
   assert.deepStrictEqual(R.SIGNUP_CLASSES, [8, 9, 10, 11]);
 });
 
@@ -176,13 +183,13 @@ const TODAY = '2026-12-13';
 
 test('Заявка учителя: дата в прошлом — отказ', () => {
   const r = R.evaluate(base({ slot: 'holidays' }));
-  const ok = { school: 'Школа 1', cls: '9', count: '5', age14: true, today: TODAY };
+  const ok = { school: 'Школа 1', cls: '9', count: '5', age14: true, adult: true, today: TODAY };
   assert.deepStrictEqual(codes(R.checkSignup(r, Object.assign({ date: '2026-12-12' }, ok))), ['signupPast']);
   assert.strictEqual(R.checkSignup(r, Object.assign({ date: '2026-12-13' }, ok)).ok, true);
 });
 
 test('Заявка учителя: день недели должен совпадать с тем, что предложил работодатель', () => {
-  const ok = { school: 'Школа 1', cls: '9', count: '5', age14: true, today: TODAY };
+  const ok = { school: 'Школа 1', cls: '9', count: '5', age14: true, adult: true, today: TODAY };
   const weekday = R.evaluate(base({ slot: 'weekday' }));
   assert.strictEqual(R.checkSignup(weekday, Object.assign({ date: '2026-12-14' }, ok)).ok, true);
   assert.deepStrictEqual(codes(R.checkSignup(weekday, Object.assign({ date: '2026-12-20' }, ok))), ['signupWeekday']);
@@ -193,7 +200,7 @@ test('Заявка учителя: день недели должен совпа
 
 test('Заявка учителя: без даты можно, неверная дата — отказ, в сообщении ДД.ММ.ГГГГ', () => {
   const r = R.evaluate(base({ slot: 'holidays' }));
-  const ok = { school: 'Школа 1', cls: '9', count: '5', age14: true, today: TODAY };
+  const ok = { school: 'Школа 1', cls: '9', count: '5', age14: true, adult: true, today: TODAY };
   const noDate = R.checkSignup(r, Object.assign({ date: '' }, ok));
   assert.strictEqual(noDate.ok, true);
   assert.strictEqual(noDate.date, '');
@@ -209,7 +216,7 @@ test('Даты для учителя: только подходящие дни, 
   // Каждая предложенная дата проходит проверку заявки
   const sat = R.evaluate(base({ slot: 'saturday' }));
   R.upcomingDates('saturday', '2026-12-13', 6).forEach((date) => {
-    assert.strictEqual(R.checkSignup(sat, { school: 'Школа 1', cls: '9', count: '5', age14: true, today: '2026-12-13', date }).ok, true);
+    assert.strictEqual(R.checkSignup(sat, { school: 'Школа 1', cls: '9', count: '5', age14: true, adult: true, today: '2026-12-13', date }).ok, true);
   });
 });
 
@@ -285,7 +292,7 @@ test('Свободные даты: без прошедших и без убра�
 
 test('Заявка учителя: на убранную или не названную дату записаться нельзя', () => {
   const r = R.evaluate(base({ dates: ['2026-12-19', '2026-12-26'], busy: ['2026-12-19'] }));
-  const form = (date) => ({ school: 'Школа 1', cls: '9', count: '5', age14: true, today: TODAY, date });
+  const form = (date) => ({ school: 'Школа 1', cls: '9', count: '5', age14: true, adult: true, today: TODAY, date });
   assert.deepStrictEqual(codes(R.checkSignup(r, form('2026-12-19'))), ['signupBusy']);
   assert.deepStrictEqual(codes(R.checkSignup(r, form('2027-01-02'))), ['signupBusy']);
   assert.strictEqual(R.checkSignup(r, form('2026-12-26')).ok, true);
@@ -305,7 +312,7 @@ test('Тестовое предприятие проходит все прави
 
 test('Заявка учителя: без школы — отказ', () => {
   const r = R.evaluate(base());
-  assert.deepStrictEqual(codes(R.checkSignup(r, { school: ' ', cls: '9', count: '5', age14: true })), ['signupSchool']);
+  assert.deepStrictEqual(codes(R.checkSignup(r, { school: ' ', cls: '9', count: '5', age14: true, adult: true })), ['signupSchool']);
 });
 
 test('Города: без Астаны, Алматы и Шымкента, у каждого есть название на двух языках, неизвестный город — город пилота', () => {

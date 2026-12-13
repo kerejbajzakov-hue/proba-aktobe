@@ -347,6 +347,8 @@
     if (!(count >= MIN_GROUP)) errors.push({ code: 'signupMin', params: { min: MIN_GROUP } });
     else if (count > r.group) errors.push({ code: 'signupTooMany', params: { max: r.group } });
     if (!form.age14) errors.push({ code: 'signupAge' });
+    // Интервью №1: работодатель согласен, если за группой стоит ответственный человек и дети идут сами
+    if (!form.adult) errors.push({ code: 'signupAdult' });
     // Дата необязательна. Если указана — не в прошлом и в тот день недели, который предложил работодатель.
     // form.date и form.today — строки 'ГГГГ-ММ-ДД' (today передаёт страница, так правило можно проверить тестом).
     var date = parseDate(form.date);
