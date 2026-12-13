@@ -615,7 +615,8 @@
     dock.innerHTML = '';
     var parts = h.split('/');
     var intro = !I18N.hasChosen() && parts[0] === '';
-    document.body.className = intro ? 'is-intro' : ''; // заодно убирает has-bar с прошлого экрана
+    // Класс экрана на body: заодно убирает has-bar с прошлого экрана; page-… нужен для раскладки на компьютере
+    document.body.className = intro ? 'is-intro' : 'page-' + (parts[0] || 'home');
     if (intro) renderHeader();
     if (intro) viewLang();
     else if (parts[0] === 'new') viewForm(parts[1]);

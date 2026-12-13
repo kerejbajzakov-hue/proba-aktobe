@@ -106,6 +106,7 @@ body.is-intro header { display: none; }
 }
 .bottombar .btn { margin: 0; }
 .bottombar .btn:not(.primary) { flex: 0 0 34%; }
+@media (min-width: 672px) { .bottombar { padding-left: calc(50% - 304px); padding-right: calc(50% - 304px); } }
 
 
 /* ---------- Анкета по шагам ---------- */
@@ -340,20 +341,71 @@ input:focus, select:focus { box-shadow: 0 0 0 4px var(--brand-soft); }
 .bin { margin: 16px 4px 0; }
 @media print { .hero, .timeline, .folds { border-color: #bbb; } .timeline li { break-inside: avoid; } }
 
-/* ---------- Широкий экран (компьютер, планшет) ----------
- * Сайт выглядит так же, как Android-приложение: колонка шириной с телефон по центру,
- * шапка, нижняя кнопка и шторка — в пределах этой колонки. На телефоне это правило не срабатывает.
+/* ---------- Компьютер и планшет ----------
+ * На телефоне всё как в приложении. На широком экране — обычная раскладка сайта:
+ * широкая шапка, текст в удобной для чтения колонке, каталог сеткой,
+ * на карточке кнопка записи — справа, шторка — окном по центру.
  */
-@media (min-width: 600px) {
-  :root { --app-w: 420px; }
-  html { background: #dde2df; }
-  body { background: transparent; }
-  body::before { content: ""; position: fixed; z-index: -1; top: 0; bottom: 0; left: calc(50% - var(--app-w) / 2); width: var(--app-w);
-    background: var(--bg); box-shadow: 0 0 0 1px rgba(0, 0, 0, .05), 0 12px 48px rgba(0, 0, 0, .10); }
-  header { background: none; border-bottom: 0; }
-  header .bar { max-width: var(--app-w); background: var(--surface); border-bottom: 1px solid var(--line); }
-  main { max-width: var(--app-w); min-height: calc(100vh - 57px); }
-  .bottombar { left: calc(50% - var(--app-w) / 2); right: auto; width: var(--app-w); }
-  .sheet { max-width: var(--app-w); }
+@media (min-width: 900px) {
+  :root { --wide: 1040px; --col: 640px; }
+  main, header .bar { max-width: var(--wide); padding: 0 32px; }
+  .bar { height: 64px; }
+  .brand { font-size: 19px; }
+  h1 { font-size: 30px; margin-top: 32px; }
+  main { padding-bottom: 48px; }
+  #app > * { max-width: var(--col); }
+  .page-catalog #app > * { max-width: none; }
+
+  /* Главная: слева заголовок, справа две плитки ролей */
+  .page-home #app { display: grid; grid-template-columns: 1fr 1fr; column-gap: 56px; align-content: center; min-height: calc(100vh - 65px); padding-bottom: 64px; }
+  .page-home #app > * { max-width: none; grid-column: 1; }
+  .page-home .home-title { align-self: end; }
+  .page-home .note-link { align-self: start; }
+  .page-home #app > .tiles { grid-column: 2; grid-row: 1 / span 3; align-self: center; margin: 0; }
+  .home-title { font-size: 44px; margin-top: 0; }
+  .page-home .lead { font-size: 20px; }
+  .tiles { gap: 16px; margin-top: 36px; }
+  .tile { min-height: 200px; padding: 24px; }
+  .tile:hover { border-color: var(--brand); }
+  .tile.primary:hover { background: var(--brand-press); }
+  .tile strong { font-size: 20px; }
+  .tile small { font-size: 15px; }
+
+  /* Каталог — две колонки карточек */
+  .page-catalog .page-lead { margin-top: 28px; }
+  .page-catalog .list { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: none; border: 0; border-radius: 0; overflow: visible; }
+  .page-catalog .list > .row-link { background: var(--surface); border: 1px solid var(--line) !important; border-radius: var(--radius); padding: 18px 20px; }
+  .row-link:hover { background: #fafaf8; }
+  .page-catalog .list > .row-link:hover { border-color: var(--brand) !important; }
+
+  /* Анкета и страница о безопасности — колонка по центру; нижние кнопки — по её ширине */
+  .page-new main, .page-safety main { max-width: calc(var(--col) + 64px); }
+  .bottombar { padding-left: calc(50% - var(--col) / 2); padding-right: calc(50% - var(--col) / 2); }
+
+  /* Карточка: кнопка записи — справа, рядом с содержанием, и остаётся на месте при прокрутке */
+  .page-p.has-bar { padding-bottom: 0; }
+  .page-p .bottombar { top: 96px; bottom: auto; left: calc(50% + var(--wide) / 2 - 32px - 300px); right: auto; width: 300px;
+    padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); flex-direction: column; animation: rise .35s var(--ease) both; }
+  .page-p .bottombar .btn { width: 100%; }
+  .hero { padding: 28px 28px 10px; }
+  .hero h1 { font-size: 34px; }
+  .facts { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .facts div:nth-child(n+2) { padding-left: 16px; border-left: 1px solid var(--line); }
+  .facts .wide { grid-column: auto; padding-left: 16px !important; border-left: 1px solid var(--line) !important; }
+  .tool:hover { background: var(--bg); }
+  .fold summary:hover { background: #fafaf8; }
+
+  /* Шторка → окно по центру */
+  .sheet { inset: 0; margin: auto; max-width: 520px; max-height: 86vh; border-radius: 20px; }
+  .sheet[open] { animation: pop-in .22s var(--ease); }
+  .sheet.is-closing { animation: fade-out .15s forwards; }
+  .sheet::before { display: none; }
+  .sheet-head { padding: 12px 12px 0 24px; }
+  .sheet-body { padding: 0 24px; }
+  .sheet-foot { padding: 8px 24px 24px; }
+
+  .btn, .row-link, .tile, .tool, .lang, .icon-btn { cursor: pointer; }
+  .btn.primary:hover { background: var(--brand-press); }
+  .lang:hover, .icon-btn:hover { opacity: .75; }
 }
-@media print { html, body { background: #fff; } body::before { display: none; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(.96); } }
