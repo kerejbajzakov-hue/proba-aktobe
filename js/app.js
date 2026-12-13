@@ -3,7 +3,6 @@
  *
  * Адрес после # определяет экран (это называется «роутер»):
  *   #/            — главная: выбор предприятия в своём городе
- *   #/city        — выбор города
  *   #/c/<id>      — предприятие из общего списка: его смотрят ученики, телефона здесь нет
  *   #/p/<код>     — профиль по ссылке, которую предприятие само отправило в школу: с контактами
  *   #/new         — анкета предприятия (#/new/<id> — изменить, #/new/<id>/5 — сразу с 5-го шага)
@@ -75,7 +74,8 @@
     document.documentElement.lang = I18N.getLang() === 'kz' ? 'kk' : 'ru';
     document.title = t('app.name') + ' · ' + I18N.city(cityNow());
     var brand = document.getElementById('brand');
-    brand.innerHTML = home ? t('app.name') + '<span class="city"> · ' + I18N.city(cityNow()) + '</span>' : esc(title);
+    brand.innerHTML = home ? t('app.name') : esc(title);
+    document.getElementById('city').innerHTML = home ? cityButton() : '';
     brand.className = 'brand' + (home ? ' is-home' : '');
     document.getElementById('back').hidden = home;
     document.getElementById('back').setAttribute('aria-label', t('nav.back'));
@@ -184,7 +184,7 @@
     app.innerHTML =
       '<section class="splash sky-' + Art.daytime(new Date().getHours()) + '">' + Art.scene() +
         '<div class="wrap">' +
-          '<p class="overline">' + cityLink() + '<span>' + t('home.over') + '</span></p>' +
+          '<p class="overline">' + cityButton() + '<span>' + t('home.over') + '</span></p>' +
           '<h1>' + t('home.hero') + '</h1>' +
           '<div class="orbit" id="orbit" role="group" aria-label="' + t('home.pick') + '">' +
             '<div class="orb">' + Art.ball() + '<span id="orb-icon"></span></div>' +
@@ -195,7 +195,7 @@
         '</div></section>' +
       '<section class="wrap" id="choose">' +
         '<h2 class="home-title">' + t('home.title') + '</h2>' +
-        '<p class="city-line">' + cityLink(t('city.change')) + '</p>' +
+        '<p class="city-line">' + cityButton(t('city.change')) + '</p>' +
         '<div id="filters" class="chips scroll"></div>' +
         '<div id="list" class="places"></div>' +
         '<p class="muted">' + t('home.demoNote') + '</p>' +
@@ -211,7 +211,8 @@
         '<p>' + t('biz.text') + '</p>' +
         '<a class="btn primary" href="' + business + '">' + t(business === '#/my' ? 'my.title' : 'biz.go') + '</a>' +
       '</div></section>' +
-      '<div class="wrap"><a class="note-link" href="#/safety">' + SHIELD + '<span>' + t('home.noreg') + '</span>' + CHEVRON + '</a></div>';
+      '<div class="wrap"><a class="note-link" href="#/safety">' + SHIELD + '<span>' + t('home.noreg') + '</span>' + CHEVRON + '</a></div>' +
+      '<dialog id="sheet" class="sheet from-top" aria-labelledby="sheet-title"></dialog>';
     startOrbit(Object.keys(TRY).slice(0, 5));
     document.getElementById('go').addEventListener('click', function () {
       // Профессию выбрали на шаре — сразу включаем этот фильтр в списке
@@ -367,47 +368,65 @@
 
   // ---------- Выбор города ----------
 
-  // Ссылка с названием города: на первом экране и над списком
-  function cityLink(label) {
-    return '<a class="city-link" href="#/city">' + PIN + '<b>' + I18N.city(cityNow()) + '</b>' + (label ? '<span>' + label + '</span>' : '') + CHEVRON + '</a>';
+  // Кнопка с названием города: в шапке, на первом экране и над списком. Открывает список городов сверху
+  function cityButton(label) {
+    return '<button class="city-link" type="button" data-cities aria-haspopup="dialog">' + PIN + '<b>' + I18N.city(cityNow()) + '</b>' + (label ? '<span>' + label + '</span>' : '') + CHEVRON + '</button>';
   }
 
-  // first — самый первый запуск: сразу после выбора языка, без шапки
-  function viewCity(first) {
-    if (!first) renderHeader(t('city.title'));
+  // Карточки городов: название, короткий факт и какие сферы там можно попробовать
+  function cityGrid() {
     var now = Store.getCity();
-    app.innerHTML =
-      '<section class="' + (first ? 'intro' : 'cities') + '">' +
-        (first ? '<h1>' + t('city.title') + '</h1>' : '') +
-        '<div class="list city-list">' + Rules.CITIES.map(function (c, i) {
-          return '<button class="row-link" type="button" data-city="' + c + '"' + (c === now ? ' aria-current="true"' : '') + '>' +
-            '<span><strong>' + I18N.city(c) + '</strong><small>' + (i ? '' : t('city.first')) + '</small></span>' + CHEVRON + '</button>';
-        }).join('') + '</div>' +
-        '<p class="muted">' + t('city.note') + '</p>' +
-      '</section>';
-    [].forEach.call(app.querySelectorAll('[data-city]'), function (b) {
+    return '<div class="city-grid">' + Rules.CITIES.map(function (c, i) {
+      return '<button class="city-card" type="button" data-city="' + c + '"' + (c === now ? ' aria-current="true"' : '') + '>' +
+        '<strong>' + I18N.city(c) + (i ? '' : ' <em>' + t('city.first') + '</em>') + '</strong>' +
+        '<span>' + t('city.about.' + c) + '</span><small></small></button>';
+    }).join('') + '</div><p class="muted">' + t('city.note') + '</p>';
+  }
+
+  // box — где лежат карточки, onPick — что сделать после выбора
+  function bindCities(box, onPick) {
+    var cards = [].slice.call(box.querySelectorAll('[data-city]'));
+    cards.forEach(function (b) {
       b.addEventListener('click', function () {
         Store.setCity(b.getAttribute('data-city'));
         filter = '';
-        homeScroll = 0;
         tryNow = 0;
-        if (first) route();
-        else if (visited.length > 1 && visited[visited.length - 2] === '') history.back(); // пришли с главной — туда и вернёмся
-        else location.replace('#/');
+        onPick();
       });
     });
-    // Сколько предприятий в каждом городе — дописываем, когда загрузится список
+    // Что есть в каждом городе — дописываем, когда загрузится список
     loadPlaces().then(function (items) {
-      [].forEach.call(app.querySelectorAll('[data-city]'), function (b) {
+      cards.forEach(function (b) {
         var here = items.filter(function (i) { return i.a.city === b.getAttribute('data-city'); });
         var demo = here.filter(function (i) { return i.a.demo; }).length;
-        var parts = here.length > demo ? [t('city.checked', { n: here.length - demo })] : [];
-        var small = b.querySelector('small');
-        if (demo) parts.push(t('city.count', { n: demo }));
-        if (small.textContent) parts.push(small.textContent);
-        small.textContent = parts.join(' · ');
+        var text = here.length > demo ? [t('city.checked', { n: here.length - demo })] : [];
+        if (demo) text.push(t('city.count', { n: demo }));
+        b.querySelector('small').innerHTML = spheresOf(here).map(function (s) {
+          return '<i class="s-' + s + '" title="' + I18N.sphere(s).name + '">' + icon(SPHERE_ICON[s]) + '</i>';
+        }).join('') + text.join(' · ');
       });
-    }, function () { /* без чисел тоже можно выбрать */ });
+    }, function () { /* без этого тоже можно выбрать */ });
+  }
+
+  // Самый первый запуск: сразу после выбора языка, без шапки
+  function viewCity() {
+    app.innerHTML = '<section class="intro"><h1>' + t('city.title') + '</h1>' + cityGrid() + '</section>';
+    bindCities(app, route);
+  }
+
+  // Список городов на главной — та же шторка, что и запись класса, только выезжает сверху
+  function openCities() {
+    var d = document.getElementById('sheet');
+    d.innerHTML = '<div class="sheet-head"><h2 id="sheet-title">' + t('city.title') + '</h2>' + closeButton() + '</div>' +
+      '<div class="sheet-body">' + cityGrid() + '</div>';
+    bindCities(d, function () {
+      // Закрываем шторку, потом рисуем главную заново — на том же месте страницы
+      afterSheet = function () { langSwitch = true; route(); };
+      dismissSheet();
+    });
+    openSheet();
+    var now = d.querySelector('[aria-current]');
+    if (now) now.focus({ preventScroll: true });
   }
 
   // ---------- Анкета работодателя ----------
@@ -1053,11 +1072,18 @@
     });
   }
 
-  // ---------- Шторка (нижнее модальное окно) ----------
+  // ---------- Шторка (модальное окно: запись класса — снизу, города — сверху) ----------
   // <dialog> — встроенное окно браузера: само затемняет фон и не пускает фокус на страницу под ним.
   // Кнопка «назад» телефона должна закрывать шторку, а не уводить с карточки,
   // поэтому при открытии добавляем запись в историю, а «назад» её снимает.
   // date — дата, на которую нажали в профиле ('' — ещё не выбрана).
+  var afterSheet = null; // что сделать, когда шторка закроется
+
+  function closeButton() {
+    return '<button class="icon-btn" type="button" data-close aria-label="' + t('signup.close') + '">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
+  }
+
   function openSheet(date) {
     var d = document.getElementById('sheet');
     if (!d) return;
@@ -1073,6 +1099,9 @@
     setTimeout(function () {
       d.classList.remove('is-closing');
       if (d.close) d.close(); else d.removeAttribute('open');
+      var next = afterSheet;
+      afterSheet = null;
+      if (next) next();
     }, 180);
   }
 
@@ -1085,6 +1114,7 @@
   }
 
   document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-cities]')) { openCities(); return; }
     var d = document.getElementById('sheet');
     if (!d) return;
     if (e.target === d || (e.target.closest && e.target.closest('[data-close]'))) dismissSheet();
@@ -1104,8 +1134,7 @@
     var calendar = !a.dates && a.slot === 'holidays';
     return '<dialog id="sheet" class="sheet no-print" aria-labelledby="sheet-title"><form id="signup" novalidate>' +
       '<div class="sheet-head"><h2 id="sheet-title">' + t('signup.title') + '</h2>' +
-        '<button class="icon-btn" type="button" data-close aria-label="' + t('signup.close') + '">' +
-          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>' +
+        closeButton() + '</div>' +
       '<div class="sheet-body">' +
         field(t('signup.school'), '<input name="school" maxlength="60" placeholder="' + t('signup.schoolPh') + '">') +
         '<div class="row">' +
@@ -1204,12 +1233,11 @@
     var intro = parts[0] === '' && (!I18N.hasChosen() ? 'lang' : !Store.getCity() ? 'city' : '');
     // Класс экрана на body: заодно убирает has-bar с прошлого экрана; page-… нужен для раскладки на компьютере
     // Профиль владельца выглядит как профиль для школы, поэтому класс у них один
-    var page = parts[0] === 'my' ? (parts[1] ? 'p' : 'my') : parts[0] === 'c' ? 'p' : /^(new|p|safety|city)$/.test(parts[0]) ? parts[0] : 'home';
+    var page = parts[0] === 'my' ? (parts[1] ? 'p' : 'my') : parts[0] === 'c' ? 'p' : /^(new|p|safety)$/.test(parts[0]) ? parts[0] : 'home';
     document.body.className = intro ? 'is-intro' : 'page-' + page;
     if (intro) renderHeader();
     if (intro === 'lang') viewLang();
-    else if (intro) viewCity(true);
-    else if (parts[0] === 'city') viewCity(false);
+    else if (intro) viewCity();
     else if (parts[0] === 'new') viewForm(parts[1], parts[2]);
     else if (parts[0] === 'my' && parts[1]) viewMy(parts[1]);
     else if (parts[0] === 'my') viewMyList();
