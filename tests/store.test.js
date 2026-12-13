@@ -46,3 +46,15 @@ test('Предприятие: память переполнена, запрещ�
   assert.deepStrictEqual(Store.create(null).list(), []);
   assert.deepStrictEqual(Store.create({ getItem: () => '{мусор', setItem() {} }).list(), []);
 });
+
+test('Город: запоминается, чужое значение не подходит, без памяти не падает', () => {
+  const m = memory();
+  assert.strictEqual(Store.create(m).getCity(), '');
+  Store.create(m).setCity('karaganda');
+  assert.strictEqual(Store.create(m).getCity(), 'karaganda');
+  m.setItem('synau-city', 'paris');
+  assert.strictEqual(Store.create(m).getCity(), '');
+  const s = Store.create(null);
+  s.setCity('astana');
+  assert.strictEqual(s.getCity(), 'astana');
+});

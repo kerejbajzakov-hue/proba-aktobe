@@ -120,7 +120,7 @@ test('переводы: у казахского и русского одинак
 
 test('демо-данные каталога проходят проверку без блокировок', () => {
   const items = require('../data/probas.json');
-  items.forEach((p) => assert.ok(require('fs').existsSync(require('path').join(__dirname, '..', p.photo)), 'нет картинки ' + p.photo));
+  items.filter((p) => p.photo).forEach((p) => assert.ok(require('fs').existsSync(require('path').join(__dirname, '..', p.photo)), 'нет картинки ' + p.photo));
   for (const it of items) {
     const r = R.evaluate(it);
     assert.notStrictEqual(r.status, 'blocked', it.org);
@@ -306,4 +306,31 @@ test('Тестовое предприятие проходит все прави
 test('Заявка учителя: без школы — отказ', () => {
   const r = R.evaluate(base());
   assert.deepStrictEqual(codes(R.checkSignup(r, { school: ' ', cls: '9', count: '5', age14: true })), ['signupSchool']);
+});
+
+test('Города: 10 штук, у каждого есть название на двух языках, неизвестный город — город пилота', () => {
+  const { I18N } = require('../js/i18n.js');
+  assert.strictEqual(R.CITIES.length, 10);
+  for (const c of R.CITIES) assert.ok(I18N.CITY[c].ru && I18N.CITY[c].kz, c);
+  assert.deepStrictEqual(Object.keys(I18N.CITY), R.CITIES);
+  assert.strictEqual(R.sanitize({}).city, 'aktobe'); // старые ссылки без города
+  assert.strictEqual(R.sanitize({ city: '<b>' }).city, 'aktobe');
+  assert.strictEqual(R.decodeCard(R.encodeCard(base({ city: 'karaganda' }))).city, 'karaganda');
+});
+
+test('Тестовая база: в каждом городе 5 предприятий из разных сфер, всё помечено и заполнено', () => {
+  const items = require('../data/probas.json');
+  assert.strictEqual(new Set(items.map((p) => p.id)).size, items.length, 'id повторяются');
+  for (const c of R.CITIES) {
+    const here = items.filter((p) => p.city === c);
+    assert.strictEqual(here.length, 5, c);
+    assert.strictEqual(new Set(here.map((p) => p.sphere)).size, 5, c + ': сферы повторяются');
+  }
+  for (const p of items) {
+    assert.ok(p.demo === true && p.org.includes('Демо'), p.id + ': не видно, что это пример');
+    assert.ok(p.about && p.aboutKz && p.about.length <= R.MAX_ABOUT && p.aboutKz.length <= R.MAX_ABOUT, p.id);
+    assert.ok(!p.bin && !p.phone, p.id + ': у примера не должно быть БИН и телефона');
+    const q = R.questionsFor(p.sphere);
+    assert.ok(p.show.every((x) => q.show.includes(x)) && p.hazards.every((x) => q.hazards.includes(x)), p.id + ': ответ не из вопросов этой сферы');
+  }
 });

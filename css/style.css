@@ -271,6 +271,21 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 4px var(--brand-so
 .try strong { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.01em; animation: in-fade .35s var(--ease); }
 .try p { margin: 2px 0 0; line-height: 1.4; animation: in-fade .35s var(--ease) .06s both; }
 .splash .btn { margin: 0; min-height: 54px; }
+/* Выбранный город: нажал — открылся список городов */
+.splash .overline { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 0 0 2px; }
+.city-link { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 10px 6px 12px; border-radius: 20px; text-decoration: none; font-size: 16px; letter-spacing: 0; text-transform: none; }
+.city-link svg { flex: none; width: 18px; height: 18px; }
+.city-link .chev { width: 16px; height: 16px; transform: rotate(90deg); }
+.splash .city-link { color: #fff; background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .4); }
+.splash .city-link .chev { color: #fff; }
+.splash .city-link:active { background: rgba(255, 255, 255, .28); }
+.city-line { margin: -4px 0 14px; }
+.city-line .city-link { padding-left: 0; }
+.city-line .chev { transform: none; }
+.city-line b { color: var(--ink); }
+.intro .city-list { margin-top: 16px; }
+.cities { padding-top: 20px; }
+.city-list .row-link[aria-current] { background: var(--brand-soft); }
 /* Орбита: --size — её ширина, от неё считается всё остальное */
 .orbit { --size: clamp(160px, 31vh, 300px); position: relative; align-self: center; flex: none; width: var(--size); height: var(--size); margin-top: 34px; }
 .orb { position: absolute; inset: 0; display: grid; place-items: center; animation: float 7s ease-in-out infinite alternate; }
@@ -486,6 +501,10 @@ button.chip, .chip > span { display: block; min-height: 44px; padding: 10px 14px
   .page-home #app > * { max-width: none; }
   .page-home #app > .wrap, .wrap { max-width: var(--wide); padding: 0 32px; }
   .home-title { font-size: 46px; margin: 72px 0 18px; }
+  /* Города в две колонки: все десять видны без прокрутки */
+  .city-list { display: grid; grid-template-columns: 1fr 1fr; }
+  .city-list .row-link:nth-child(2) { border-top: 0; }
+  .city-list .row-link:nth-child(odd) { border-right: 1px solid var(--line); }
   .splash .wrap { min-height: min(100vh, 860px); padding-top: 104px; padding-bottom: 44px; align-items: center; }
   .splash h1 { max-width: 760px; font-size: 56px; }
   .splash h1 { margin-bottom: 44px; }

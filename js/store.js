@@ -11,12 +11,15 @@
  * Одна запись: { id, answers, photo }
  *   answers — ответы анкеты (проходят очистку sanitize),
  *   photo   — уменьшенная картинка в виде текста data:image/jpeg;base64,… или ''.
+ *
+ * Здесь же хранится выбранный город (getCity, setCity).
  */
 (function (root) {
   'use strict';
 
   var Rules = typeof module !== 'undefined' && module.exports ? require('./rules.js') : root.Rules;
   var KEY = 'synau-businesses';
+  var CITY = 'synau-city'; // город, который выбрал человек; геолокацию не спрашиваем
 
   // Пускаем только картинку JPEG, которую сделало само приложение
   function cleanPhoto(p) {
@@ -65,7 +68,16 @@
       return !!save(id, b.answers, b.photo);
     }
 
-    return { list: list, get: get, save: save, remove: remove, setBusy: setBusy };
+    // Выбранный город или '' — ещё не выбирал
+    var city = '';
+    try { city = storage.getItem(CITY) || ''; } catch (e) { /* память запрещена: помним до закрытия страницы */ }
+    function getCity() { return Rules.CITIES.indexOf(city) === -1 ? '' : city; }
+    function setCity(id) {
+      city = id;
+      try { storage.setItem(CITY, id); } catch (e) { /* ничего */ }
+    }
+
+    return { list: list, get: get, save: save, remove: remove, setBusy: setBusy, getCity: getCity, setCity: setCity };
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { create: create };

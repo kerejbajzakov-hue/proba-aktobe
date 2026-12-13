@@ -26,6 +26,8 @@
   var MAX_ABOUT = 300;      // длина описания: оно едет в ссылке, а длинные ссылки рвутся в мессенджерах
   var MAX_DATES = 20;
 
+  // Города. Первый — город пилота: он же подставляется в старые ссылки, где города ещё не было
+  var CITIES = ['aktobe', 'karaganda', 'astana', 'almaty', 'oral', 'atyrau', 'kostanay', 'pavlodar', 'oskemen', 'taraz'];
   var SPHERES = ['med', 'auto', 'it', 'food', 'factory', 'trade', 'build', 'edu', 'agro', 'finance', 'other'];
   var SHOW = ['process', 'clients', 'equipment', 'numbers', 'task'];
   var HAZARDS = ['machines', 'chemicals', 'height', 'transport', 'patients', 'data', 'hot', 'sharp', 'animals'];
@@ -121,6 +123,7 @@
     var slot = SLOTS.indexOf(a.slot) !== -1 ? a.slot : 'saturday';
     return {
       org: cleanText(a.org, 80),
+      city: CITIES.indexOf(a.city) !== -1 ? a.city : CITIES[0],
       bin: cleanText(a.bin, 12),
       phone: cleanText(a.phone, 20),
       about: cleanText(a.about, MAX_ABOUT),
@@ -286,9 +289,9 @@
   var TEST_BIN = '210340001239';
   var TEST_PHONE = '+7 700 000 00 00';
 
-  function testBusiness(today) {
+  function testBusiness(today, city) {
     return sanitize({
-      org: 'Тестовая кофейня', bin: TEST_BIN, phone: TEST_PHONE,
+      org: 'Тестовая кофейня', city: city, bin: TEST_BIN, phone: TEST_PHONE,
       about: 'Варим кофе и печём десерты. Покажем, как работает бариста и из чего складывается цена чашки.',
       sphere: 'food', show: ['process', 'equipment', 'task'], hazards: ['hot'],
       slot: 'saturday', dates: upcomingDates('saturday', today, 3), start: 11, hours: 2, group: 8,
@@ -416,6 +419,7 @@
     decodeCard: decodeCard,
     MAX_HOURS: MAX_HOURS,
     MAX_ABOUT: MAX_ABOUT,
+    CITIES: CITIES,
     SPHERES: SPHERES,
     SHOW: SHOW,
     HAZARDS: HAZARDS

@@ -47,7 +47,7 @@ function main(args) {
   var a = readLink(args[0]);
   var list = JSON.parse(fs.readFileSync(LIST, 'utf8'));
   var exists = list.some(function (b) { return b.bin === a.bin; });
-  console.log('Организация: ' + a.org + '\nБИН: ' + a.bin + '\nТелефон из заявки: ' + a.phone +
+  console.log('Организация: ' + a.org + '\nГород: ' + a.city + '\nБИН: ' + a.bin + '\nТелефон из заявки: ' + a.phone +
     '\nОписание: ' + (a.about || '—') + '\nДаты: ' + ((a.dates || []).join(', ') || '—') +
     (exists ? '\nТакой БИН уже опубликован: запись будет заменена.' : ''));
 

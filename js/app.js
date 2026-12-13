@@ -2,7 +2,8 @@
  * app.js — экраны приложения.
  *
  * Адрес после # определяет экран (это называется «роутер»):
- *   #/            — главная: выбор предприятия
+ *   #/            — главная: выбор предприятия в своём городе
+ *   #/city        — выбор города
  *   #/c/<id>      — предприятие из общего списка: его смотрят ученики, телефона здесь нет
  *   #/p/<код>     — профиль по ссылке, которую предприятие само отправило в школу: с контактами
  *   #/new         — анкета предприятия (#/new/<id> — изменить, #/new/<id>/5 — сразу с 5-го шага)
@@ -33,7 +34,7 @@
   function hh(h) { return (h < 10 ? '0' : '') + h + ':00'; }
 
   // Сегодняшняя дата 'ГГГГ-ММ-ДД' по часам телефона.
-  // toISOString() не подходит: он даёт дату по Гринвичу, а в Актобе UTC+5 — до 05:00 там ещё «вчера».
+  // toISOString() не подходит: он даёт дату по Гринвичу, а в Казахстане UTC+5 — до 05:00 там ещё «вчера».
   function localToday() {
     var d = new Date();
     function p(n) { return (n < 10 ? '0' : '') + n; }
@@ -61,6 +62,9 @@
     else window.open(url, '_blank', 'noopener');
   }
 
+  // Выбранный город; пока человек не выбрал — город пилота
+  function cityNow() { return Store.getCity() || Rules.CITIES[0]; }
+
   // ---------- Шапка ----------
   // Слева «назад» (не на главной), по центру заголовок экрана, справа кнопка «Предприятиям» и язык.
 
@@ -69,9 +73,9 @@
   function renderHeader(title) {
     var home = !title;
     document.documentElement.lang = I18N.getLang() === 'kz' ? 'kk' : 'ru';
-    document.title = t('app.name') + ' · ' + t('app.city');
+    document.title = t('app.name') + ' · ' + I18N.city(cityNow());
     var brand = document.getElementById('brand');
-    brand.innerHTML = home ? t('app.name') + '<span class="city"> · ' + t('app.city') + '</span>' : esc(title);
+    brand.innerHTML = home ? t('app.name') + '<span class="city"> · ' + I18N.city(cityNow()) + '</span>' : esc(title);
     brand.className = 'brand' + (home ? ' is-home' : '');
     document.getElementById('back').hidden = home;
     document.getElementById('back').setAttribute('aria-label', t('nav.back'));
@@ -87,6 +91,8 @@
   // Простые иконки прямо в коде: не нужно ничего скачивать
   function icon(path) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>'; }
   var SHIELD = icon('M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3Zm-3.5 9 2.5 2.5 4.5-5');
+
+  var PIN = icon('M12 21s-7-5.8-7-11.4a7 7 0 0 1 14 0C19 15.2 12 21 12 21Zm0-8.8a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2Z');
 
   // Если владелец не поставил фото, на обложке — значок сферы
   var SPHERE_ICON = {
@@ -178,19 +184,18 @@
     app.innerHTML =
       '<section class="splash sky-' + Art.daytime(new Date().getHours()) + '">' + Art.scene() +
         '<div class="wrap">' +
-          '<p class="overline">' + t('home.over') + '</p>' +
+          '<p class="overline">' + cityLink() + '<span>' + t('home.over') + '</span></p>' +
           '<h1>' + t('home.hero') + '</h1>' +
           '<div class="orbit" id="orbit" role="group" aria-label="' + t('home.pick') + '">' +
             '<div class="orb">' + Art.ball() + '<span id="orb-icon"></span></div>' +
-            TRY.map(function (x, i) {
-              return '<button type="button" class="spot" data-spot="' + i + '" aria-label="' + esc(I18N.sphere(x.sphere).roles[x.role]) + '">' + icon(SPHERE_ICON[x.sphere]) + '</button>';
-            }).join('') +
+            '<div id="spots"></div>' +
           '</div>' +
           '<div id="try" class="try"></div>' +
           '<button class="btn primary" type="button" id="go">' + t('home.go') + '</button>' +
         '</div></section>' +
       '<section class="wrap" id="choose">' +
         '<h2 class="home-title">' + t('home.title') + '</h2>' +
+        '<p class="city-line">' + cityLink(t('city.change')) + '</p>' +
         '<div id="filters" class="chips scroll"></div>' +
         '<div id="list" class="places"></div>' +
         '<p class="muted">' + t('home.demoNote') + '</p>' +
@@ -207,27 +212,30 @@
         '<a class="btn primary" href="' + business + '">' + t(business === '#/my' ? 'my.title' : 'biz.go') + '</a>' +
       '</div></section>' +
       '<div class="wrap"><a class="note-link" href="#/safety">' + SHIELD + '<span>' + t('home.noreg') + '</span>' + CHEVRON + '</a></div>';
-    startOrbit();
+    startOrbit(Object.keys(TRY).slice(0, 5));
     document.getElementById('go').addEventListener('click', function () {
       // Профессию выбрали на шаре — сразу включаем этот фильтр в списке
-      var chip = tryPicked && document.querySelector('#filters [data-sphere="' + TRY[tryNow].sphere + '"]');
+      var chip = tryPicked && document.querySelector('#filters [data-sphere="' + trySet[tryNow] + '"]');
       if (chip) chip.click();
       document.querySelector('#choose h2').scrollIntoView({ behavior: 'smooth' });
     });
 
     // Сначала свои предприятия (они в памяти устройства), потом общий список
-    var mine = Store.list().map(function (b) {
+    var city = cityNow();
+    var mine = Store.list().filter(function (b) { return b.answers.city === city; }).map(function (b) {
       return { a: b.answers, href: '#/my/' + b.id, photo: b.photo, tag: t('home.mine') };
     });
     drawPlaces(mine, '');
     loadPlaces().then(function (items) {
       // Своё предприятие, которое уже опубликовано, второй раз не показываем
       var all = mine.concat(items.filter(function (i) {
-        return i.a.demo || !mine.some(function (m) { return m.a.bin === i.a.bin; });
+        return i.a.city === city && (i.a.demo || !mine.some(function (m) { return m.a.bin === i.a.bin; }));
       }));
+      if (!document.getElementById('orbit')) return; // пока список загружался, человек ушёл с главной
+      startOrbit(spheresOf(all));
       // Выбранной сферы больше нет (своё предприятие удалили) — показываем все
       if (!all.some(function (i) { return i.a.sphere === filter; })) filter = '';
-      drawPlaces(all, '');
+      drawPlaces(all, all.length ? '' : '<p class="panel">' + t('city.empty') + '</p>');
       // Вернулись на главную с выбранной сферой — прокручиваем фильтр к ней
       var on = document.querySelector('#filters [aria-pressed="true"]');
       if (on) on.parentNode.scrollLeft = on.offsetLeft - 16;
@@ -237,57 +245,83 @@
   }
 
   // ---------- Шар на первом экране ----------
-  // Пять профессий стоят на орбите. Выбранная приезжает вниз, шар меняет цвет и значок,
+  // На орбите до пяти профессий — из тех сфер, которые есть в выбранном городе. Выбранная приезжает вниз, шар меняет цвет и значок,
   // а под ним написано, что можно попробовать. Тексты те же, что в программе (i18n.js).
-  var TRY = [
-    { sphere: 'food', role: 1, color: '#ffa04d' },
-    { sphere: 'auto', role: 0, color: '#4fc3ff' },
-    { sphere: 'it', role: 0, color: '#a98bff' },
-    { sphere: 'med', role: 0, color: '#ff7d9c' },
-    { sphere: 'factory', role: 2, color: '#4be3b5' }
-  ];
+  // role — какую из трёх профессий сферы показать, color — цвет шара.
+  var TRY = {
+    food: { role: 1, color: '#ffa04d' },
+    auto: { role: 0, color: '#4fc3ff' },
+    it: { role: 0, color: '#a98bff' },
+    med: { role: 0, color: '#ff7d9c' },
+    factory: { role: 2, color: '#4be3b5' },
+    agro: { role: 0, color: '#9be070' },
+    build: { role: 2, color: '#ffc95e' },
+    trade: { role: 0, color: '#5fdbe8' },
+    edu: { role: 2, color: '#8ab8ff' },
+    finance: { role: 0, color: '#72e3c4' },
+    other: { role: 0, color: '#c9d6ea' }
+  };
+  var trySet = [];       // сферы, которые сейчас стоят на орбите
   var tryNow = 0;        // какая профессия сейчас внизу
   var tryPicked = false; // человек выбрал сам — больше не крутим автоматически
   var tryTimer = null;
 
-  function startOrbit() {
+  // Разные сферы предприятий города, не больше пяти — столько помещается на орбите
+  function spheresOf(items) {
+    return Object.keys(TRY).filter(function (s) {
+      return items.some(function (i) { return i.a.sphere === s; });
+    }).slice(0, 5);
+  }
+
+  function startOrbit(spheres) {
     var box = document.getElementById('orbit');
+    // В городе пока пусто или набор не изменился — оставляем то, что уже крутится
+    if (!spheres.length || (box.getAttribute('data-set') === spheres.join())) return;
+    box.setAttribute('data-set', spheres.join());
+    trySet = spheres;
+    var total = spheres.length;
+    var angle = 360 / total; // расстояние между соседними значками
     var turn = 0; // на сколько градусов уже повёрнута орбита
     tryPicked = false;
+    tryNow = tryNow % total;
+    document.getElementById('spots').innerHTML = spheres.map(function (s, i) {
+      return '<button type="button" class="spot" data-spot="' + i + '" aria-label="' + esc(I18N.sphere(s).roles[TRY[s].role]) + '">' + icon(SPHERE_ICON[s]) + '</button>';
+    }).join('');
 
     function show(n) {
-      // Крутим в ту сторону, куда ближе: шагов вперёд или назад не больше двух
-      var steps = (n - tryNow + 5) % 5;
-      turn -= (steps > 2 ? steps - 5 : steps) * 72;
+      // Крутим в ту сторону, куда ближе
+      var steps = (n - tryNow + total) % total;
+      turn -= (steps > total / 2 ? steps - total : steps) * angle;
       tryNow = n;
-      var x = TRY[n], sp = I18N.sphere(x.sphere);
+      var x = TRY[trySet[n]], sp = I18N.sphere(trySet[n]);
       document.querySelector('.splash').style.setProperty('--orb', x.color);
       [].forEach.call(box.querySelectorAll('.spot'), function (b, i) {
-        b.style.setProperty('--a', (180 + i * 72 + turn) + 'deg');
+        b.style.setProperty('--a', (180 + i * angle + turn) + 'deg');
         b.setAttribute('aria-pressed', i === n);
       });
-      document.getElementById('orb-icon').innerHTML = icon(SPHERE_ICON[x.sphere]);
+      document.getElementById('orb-icon').innerHTML = icon(SPHERE_ICON[trySet[n]]);
       document.getElementById('try').innerHTML = '<strong>' + esc(sp.roles[x.role]) + '</strong><p>' + t('home.try', { action: esc(sp.safeAction) }) + '</p>';
       document.getElementById('go').textContent = tryPicked ? t('home.goSphere', { name: sp.name }) : t('home.go');
     }
 
     function next() {
       if (tryPicked || !document.contains(box)) return; // ушли с главной или выбрали сами
-      if (!document.hidden && window.scrollY < 300) show((tryNow + 1) % 5);
+      if (!document.hidden && window.scrollY < 300) show((tryNow + 1) % total);
       tryTimer = setTimeout(next, 4200);
     }
 
-    turn = -tryNow * 72;
+    turn = -tryNow * angle;
     show(tryNow);
     clearTimeout(tryTimer);
     // Кто просил систему «уменьшить движение» — крутит только сам
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) tryTimer = setTimeout(next, 4200);
-    box.addEventListener('click', function (e) {
+    // onclick, а не addEventListener: орбиту могут запустить второй раз, и обработчик должен остаться один
+    box.onclick = function (e) {
       var b = e.target.closest('.spot');
       if (!b) return;
       tryPicked = true;
       show(+b.getAttribute('data-spot'));
-    });
+    };
   }
 
   function drawPlaces(items, after) {
@@ -313,7 +347,7 @@
     });
   }
 
-  // Первый запуск: выбор языка. Текст сразу на двух языках — человек ещё не выбрал.
+  // Первый запуск: выбор языка, после него — города (viewCity). Текст сразу на двух языках — человек ещё не выбрал.
   // Показываем только на главной: учитель, открывший ссылку на карточку, сразу видит пробу.
   function viewLang() {
     app.innerHTML =
@@ -329,6 +363,51 @@
     [].forEach.call(app.querySelectorAll('[data-lang]'), function (b) {
       b.addEventListener('click', function () { I18N.setLang(b.getAttribute('data-lang')); langSwitch = true; route(); });
     });
+  }
+
+  // ---------- Выбор города ----------
+
+  // Ссылка с названием города: на первом экране и над списком
+  function cityLink(label) {
+    return '<a class="city-link" href="#/city">' + PIN + '<b>' + I18N.city(cityNow()) + '</b>' + (label ? '<span>' + label + '</span>' : '') + CHEVRON + '</a>';
+  }
+
+  // first — самый первый запуск: сразу после выбора языка, без шапки
+  function viewCity(first) {
+    if (!first) renderHeader(t('city.title'));
+    var now = Store.getCity();
+    app.innerHTML =
+      '<section class="' + (first ? 'intro' : 'cities') + '">' +
+        (first ? '<h1>' + t('city.title') + '</h1>' : '') +
+        '<div class="list city-list">' + Rules.CITIES.map(function (c, i) {
+          return '<button class="row-link" type="button" data-city="' + c + '"' + (c === now ? ' aria-current="true"' : '') + '>' +
+            '<span><strong>' + I18N.city(c) + '</strong><small>' + (i ? '' : t('city.first')) + '</small></span>' + CHEVRON + '</button>';
+        }).join('') + '</div>' +
+        '<p class="muted">' + t('city.note') + '</p>' +
+      '</section>';
+    [].forEach.call(app.querySelectorAll('[data-city]'), function (b) {
+      b.addEventListener('click', function () {
+        Store.setCity(b.getAttribute('data-city'));
+        filter = '';
+        homeScroll = 0;
+        tryNow = 0;
+        if (first) route();
+        else if (visited.length > 1 && visited[visited.length - 2] === '') history.back(); // пришли с главной — туда и вернёмся
+        else location.replace('#/');
+      });
+    });
+    // Сколько предприятий в каждом городе — дописываем, когда загрузится список
+    loadPlaces().then(function (items) {
+      [].forEach.call(app.querySelectorAll('[data-city]'), function (b) {
+        var here = items.filter(function (i) { return i.a.city === b.getAttribute('data-city'); });
+        var demo = here.filter(function (i) { return i.a.demo; }).length;
+        var parts = here.length > demo ? [t('city.checked', { n: here.length - demo })] : [];
+        var small = b.querySelector('small');
+        if (demo) parts.push(t('city.count', { n: demo }));
+        if (small.textContent) parts.push(small.textContent);
+        small.textContent = parts.join(' · ');
+      });
+    }, function () { /* без чисел тоже можно выбрать */ });
   }
 
   // ---------- Анкета работодателя ----------
@@ -393,7 +472,7 @@
 
   // Анкета разбита на 5 шагов: на телефоне так легче, чем один длинный список.
   // Ошибки показываем прямо под полем, к которому они относятся.
-  var STEP_FIELDS = { 1: ['org', 'bin', 'phone'], 2: ['sphere', 'show', 'hazards'], 3: ['slot', 'dates', 'start', 'hours', 'group'], 4: ['mentor', 'salary'], 5: ['about', 'photo'] };
+  var STEP_FIELDS = { 1: ['org', 'city', 'bin', 'phone'], 2: ['sphere', 'show', 'hazards'], 3: ['slot', 'dates', 'start', 'hours', 'group'], 4: ['mentor', 'salary'], 5: ['about', 'photo'] };
   var BLOCKER_FIELD = { noOrg: 'org', binInvalid: 'bin', phoneInvalid: 'phone', nothingToShow: 'show', noMentor: 'mentor' };
   var STEPS = 5;
   var savedId = null; // предприятие, которое только что сохранили: на его профиле объясняем, что поправили правила
@@ -402,7 +481,7 @@
     var old = id ? Store.get(id) : null; // изменяем своё предприятие — подставляем старые ответы
     if (id && !old) { viewNotFound(); return; }
     renderHeader(t(old ? 'form.editTitle' : 'form.title'));
-    var a = old ? old.answers : loadDraft() || Rules.sanitize({ show: ['process'], mentor: true });
+    var a = old ? old.answers : loadDraft() || Rules.sanitize({ show: ['process'], mentor: true, city: cityNow() });
     var photo = old ? old.photo : '';
 
     function options(values, current, label) {
@@ -411,6 +490,7 @@
       }).join('');
     }
     var sphereOptions = options(Rules.SPHERES, a.sphere, function (s) { return esc(I18N.sphere(s).name); });
+    var cityOptions = options(Rules.CITIES, a.city, I18N.city);
     var slotOptions = options(['saturday', 'weekday', 'holidays'], a.slot, function (s) { return t('slot.' + s); });
     var hourOptions = options([1, 2, 3, 4], a.hours, function (h) { return t('form.hoursN', { n: h }); });
     var startOptions = options([9, 10, 11, 12, 13, 14, 15, 16, 17], a.start, hh);
@@ -425,6 +505,7 @@
       '<form id="f" novalidate>' +
         step(1,
           field(t('form.org'), '<input name="org" maxlength="80" autocomplete="organization" value="' + esc(a.org) + '">', '', 'org') +
+          field(t('form.city'), '<select name="city">' + cityOptions + '</select>', '', 'city') +
           field(t('form.bin'), '<input name="bin" inputmode="numeric" maxlength="12" value="' + esc(a.bin) + '">', t('form.binHint'), 'bin') +
           field(t('form.phone'), '<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="+7 7__ ___ __ __" value="' + esc(a.phone) + '">', '', 'phone') +
           (old ? '' : '<div class="try-test"><span>' + t('form.test') + '</span><button class="btn small" type="button" id="fill-test">' + t('form.testFill') + '</button></div>')) +
@@ -494,7 +575,7 @@
     // Тестовые данные кладём в черновик и открываем анкету заново
     var fill = document.getElementById('fill-test');
     if (fill) fill.addEventListener('click', function () {
-      saveDraft(Rules.encodeCard(Rules.testBusiness(localToday())));
+      saveDraft(Rules.encodeCard(Rules.testBusiness(localToday(), f.city.value)));
       viewForm();
     });
 
@@ -624,6 +705,7 @@
       savedId = Store.save(id, result.answers, photo);
       if (!savedId) { showErrors([{ code: 'saveFailed', field: 'photo' }]); return; }
       if (!old) saveDraft('');
+      Store.setCity(result.answers.city); // чтобы на главной сразу был город этого предприятия
       // replace, а не новый адрес: кнопка «назад» с профиля не должна возвращать в анкету
       location.replace('#/my/' + savedId);
     });
@@ -672,6 +754,7 @@
     }
     return {
       org: f.org.value,
+      city: f.city.value,
       bin: f.bin.value.replace(/\D/g, ''),
       phone: f.phone.value,
       sphere: f.sphere.value,
@@ -762,7 +845,7 @@
     renderHeader(t('my.title'));
     app.innerHTML =
       '<div class="places">' + Store.list().map(function (b) {
-        return placeCard(b.answers, '#/my/' + b.id, b.photo, '');
+        return placeCard(b.answers, '#/my/' + b.id, b.photo, I18N.city(b.answers.city));
       }).join('') + '</div>' +
       '<a class="btn primary" href="#/new">' + t('my.add') + '</a>' +
       '<p class="muted">' + t('my.note') + '</p>';
@@ -863,7 +946,7 @@
 
     var ready = r.status !== 'blocked';
     var url = pageUrl(place ? '#/c/' + place.id : '#/p/' + from.code);
-    var shareText = t('share.msg', { format: formatName, org: a.org, url: url });
+    var shareText = t('share.msg', { format: formatName, org: a.org, city: I18N.city(a.city), url: url });
     var waShare = 'https://wa.me/?text=' + encodeURIComponent(place ? t('view.msg', { org: a.org, url: url }) : shareText);
     var copyTool = tool('button', 'type="button" id="copy"', TOOL.link, t('card.copyShort'));
     var printTool = tool('button', 'type="button" id="print"', TOOL.print, t('card.printShort'));
@@ -897,7 +980,7 @@
       (Rules.isTest(a) ? '<div class="demo">' + t('card.demo') + (a.demo && photo ? '. ' + t('card.aiPhoto') : '') + '</div>' : '') +
       (!ready ? '<p class="status blocked">' + t('status.blocked') + '</p>' : '') +
       '<section class="hero"><div class="hero-top">' + cover(a, photo) +
-        '<div class="hero-title"><p class="overline">' + sphereName(a) + '</p>' +
+        '<div class="hero-title"><p class="overline">' + sphereName(a) + ' · ' + I18N.city(a.city) + '</p>' +
         '<h1>' + esc(a.org) + '</h1></div></div>' +
         (a.about ? '<p class="about">' + esc(a.about) + '</p>' : '') +
         (business && (!photo || !a.about) ? '<a class="btn small no-print" href="#/new/' + business.id + '/5">' + t('my.photo') + '</a>' : '') +
@@ -1116,13 +1199,16 @@
     if (document.body.classList.contains('page-home')) homeScroll = window.scrollY;
     dock.innerHTML = '';
     var parts = h.split('/');
-    var intro = !I18N.hasChosen() && parts[0] === '';
+    // Первый запуск: сначала язык, потом город. Только на главной — по ссылке на профиль ничего не спрашиваем
+    var intro = parts[0] === '' && (!I18N.hasChosen() ? 'lang' : !Store.getCity() ? 'city' : '');
     // Класс экрана на body: заодно убирает has-bar с прошлого экрана; page-… нужен для раскладки на компьютере
     // Профиль владельца выглядит как профиль для школы, поэтому класс у них один
-    var page = parts[0] === 'my' ? (parts[1] ? 'p' : 'my') : parts[0] === 'c' ? 'p' : /^(new|p|safety)$/.test(parts[0]) ? parts[0] : 'home';
+    var page = parts[0] === 'my' ? (parts[1] ? 'p' : 'my') : parts[0] === 'c' ? 'p' : /^(new|p|safety|city)$/.test(parts[0]) ? parts[0] : 'home';
     document.body.className = intro ? 'is-intro' : 'page-' + page;
     if (intro) renderHeader();
-    if (intro) viewLang();
+    if (intro === 'lang') viewLang();
+    else if (intro) viewCity(true);
+    else if (parts[0] === 'city') viewCity(false);
     else if (parts[0] === 'new') viewForm(parts[1], parts[2]);
     else if (parts[0] === 'my' && parts[1]) viewMy(parts[1]);
     else if (parts[0] === 'my') viewMyList();
