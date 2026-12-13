@@ -103,7 +103,7 @@
     other: 'M12 4l2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8L12 4Z'
   };
   function cover(a, photo) {
-    return '<span class="cover s-' + a.sphere + '">' + (photo ? '<img src="' + esc(photo) + '" alt="">' : icon(SPHERE_ICON[a.sphere])) + '</span>';
+    return '<span class="cover s-' + a.sphere + '">' + (photo ? '<img src="' + esc(photo) + '" alt="" loading="lazy" decoding="async">' : icon(SPHERE_ICON[a.sphere])) + '</span>';
   }
 
   function sphereName(a) { return esc(a.sphereOther || I18N.sphere(a.sphere).name); }
@@ -164,7 +164,8 @@
         if (I18N.getLang() === 'kz' && item.aboutKz) a.about = item.aboutKz;
         return {
           id: item.id, a: a, href: '#/c/' + item.id,
-          photo: /^data\/photos\/\d+\.jpg$/.test(item.photo) ? item.photo : '',
+          // Фото предприятий кладёт tools/publish.js, картинки для демо лежат в img/
+          photo: /^(data\/photos\/\d+\.jpg|img\/demo-[a-z]+\.webp)$/.test(item.photo) ? item.photo : '',
           tag: t(a.demo ? 'home.demoTag' : 'home.checkedTag')
         };
       });
@@ -198,7 +199,7 @@
         [1, 2, 3].map(function (n) {
           return '<li><i>0' + n + '</i><strong>' + t('how.' + n) + '</strong><p>' + t('how.' + n + 't') + '</p></li>';
         }).join('') + '</ol></section>' +
-      '<section class="band"><div class="wrap">' +
+      '<section class="band"><img src="img/craft.webp" alt="" loading="lazy" decoding="async"><div class="wrap">' +
         Art.shanyrak() +
         '<p class="overline">' + t('nav.business') + '</p>' +
         '<h2 class="home-title">' + t('biz.title') + '</h2>' +
@@ -893,7 +894,7 @@
     var fresh = business && savedId === business.id;
 
     app.innerHTML =
-      (Rules.isTest(a) ? '<div class="demo">' + t('card.demo') + '</div>' : '') +
+      (Rules.isTest(a) ? '<div class="demo">' + t('card.demo') + (a.demo && photo ? '. ' + t('card.aiPhoto') : '') + '</div>' : '') +
       (!ready ? '<p class="status blocked">' + t('status.blocked') + '</p>' : '') +
       '<section class="hero"><div class="hero-top">' + cover(a, photo) +
         '<div class="hero-title"><p class="overline">' + sphereName(a) + '</p>' +

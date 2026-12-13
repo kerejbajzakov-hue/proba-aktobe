@@ -296,7 +296,11 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 4px var(--brand-so
 .how p { margin: 4px 0 0; color: var(--muted); }
 
 /* Полоса для предприятий */
-.band { position: relative; overflow: hidden; margin-top: 44px; padding: 36px 0 32px; color: #fff; background: radial-gradient(90% 140% at 100% 0, #1d7fd6, transparent 60%), linear-gradient(140deg, #0a2357, #123a86); }
+.band { position: relative; overflow: hidden; margin-top: 44px; padding: 176px 0 32px; color: #fff; background: #0a2357; }
+.band > img { position: absolute; left: 0; top: 0; width: 100%; height: 230px; object-fit: cover; object-position: 80% 50%; }
+/* Синий слой поверх картинки: на телефоне она уходит в синий вниз, на компьютере — влево, под текст */
+.band::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(10, 35, 87, .1), #0a2357 228px); }
+.band .wrap { position: relative; z-index: 2; }
 .band .wrap > * { position: relative; }
 .band .wrap > .shanyrak { position: absolute; width: 300px; right: -90px; top: -60px; opacity: .13; }
 .band .home-title { margin: 8px 0 10px; }
@@ -325,8 +329,10 @@ button.chip, .chip > span { display: block; min-height: 44px; padding: 10px 14px
 .cover { --c: #4b5c78; position: relative; display: block; overflow: hidden; color: #fff; background: var(--c); }
 /* Круги вокруг значка повторяют орбиту с первого экрана; фото их закрывает */
 .cover::before { content: ""; position: absolute; inset: 0; background: repeating-radial-gradient(circle at calc(100% - 78px) 50%, transparent 0 37px, rgba(255, 255, 255, .13) 38px 39px); }
-.cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(200deg, rgba(5, 16, 42, 0) 20%, rgba(5, 16, 42, .74)); }
+.cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(200deg, rgba(5, 16, 42, 0) 15%, rgba(5, 16, 42, .86)); }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* На картинках для демо главное стоит справа: показываем эту часть */
+.cover img[src^="img/"] { object-position: 76% 50%; }
 .cover svg { position: absolute; right: 18px; top: 50%; width: 120px; height: 120px; margin-top: -60px; opacity: .34; }
 .cover svg path { stroke-width: 1.2; }
 .s-med { --c: #b03a5b; }
@@ -493,11 +499,13 @@ button.chip, .chip > span { display: block; min-height: 44px; padding: 10px 14px
   .spot:hover { background: var(--brand-soft); }
   .spot[aria-pressed="true"]:hover { background: var(--orb); }
   .how i { font-size: 60px; }
-  .band .wrap > .shanyrak { width: 560px; right: -40px; top: -180px; }
+  .band .wrap > .shanyrak { width: 560px; right: -40px; top: -180px; opacity: .1; }
   .how { grid-template-columns: repeat(3, 1fr); gap: 20px; }
   .how li { padding: 26px 28px 30px; }
   .how strong { font-size: 24px; margin: 6px 0; }
   .band { margin-top: 80px; padding: 64px 0; }
+  .band > img { height: 100%; }
+  .band::before { background: linear-gradient(90deg, #0a2357 25%, rgba(10, 35, 87, .82) 50%, rgba(10, 35, 87, .15)); }
   .band .home-title { max-width: 640px; }
   .band p { max-width: 560px; font-size: 18px; }
   .band .btn { display: inline-block; width: auto; padding: 14px 32px; }

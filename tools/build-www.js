@@ -16,7 +16,7 @@ var root = path.join(__dirname, '..');
 var out = path.join(root, 'www');
 
 // Всё, что нужно сайту. Добавили новый файл или папку сайта — допиши сюда.
-var FILES = ['index.html', 'icon.svg', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'data'];
+var FILES = ['index.html', 'icon.svg', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'data', 'img'];
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out);

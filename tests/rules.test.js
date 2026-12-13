@@ -120,6 +120,7 @@ test('переводы: у казахского и русского одинак
 
 test('демо-данные каталога проходят проверку без блокировок', () => {
   const items = require('../data/probas.json');
+  items.forEach((p) => assert.ok(require('fs').existsSync(require('path').join(__dirname, '..', p.photo)), 'нет картинки ' + p.photo));
   for (const it of items) {
     const r = R.evaluate(it);
     assert.notStrictEqual(r.status, 'blocked', it.org);
