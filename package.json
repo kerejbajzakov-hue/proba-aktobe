@@ -4,7 +4,7 @@
   "private": true,
   "description": "SYNAU — безопасные пробы профессий для подростков 14–17 лет у работодателей Актобе",
   "scripts": {
-    "test": "node --test tests/rules.test.js tests/store.test.js tests/sus.test.js",
+    "test": "node --test tests/rules.test.js tests/store.test.js tests/publish.test.js tests/sus.test.js",
     "start": "python -m http.server 8080",
     "android:sync": "node tools/build-www.js && npx cap sync android",
     "android:apk": "npm run android:sync && cd android && ./gradlew assembleRelease",

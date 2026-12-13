@@ -3,7 +3,8 @@
  *
  * Адрес после # определяет экран (это называется «роутер»):
  *   #/            — главная: выбор предприятия
- *   #/p/<код>     — профиль предприятия, каким его видит школа
+ *   #/c/<id>      — предприятие из общего списка: его смотрят ученики, телефона здесь нет
+ *   #/p/<код>     — профиль по ссылке, которую предприятие само отправило в школу: с контактами
  *   #/new         — анкета предприятия (#/new/<id> — изменить, #/new/<id>/5 — сразу с 5-го шага)
  *   #/my          — предприятия, созданные на этом устройстве
  *   #/my/<id>     — профиль глазами владельца: даты, фото, ссылка для школы
@@ -45,9 +46,12 @@
   var NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   var PUBLIC_URL = 'https://kerejbajzakov-hue.github.io/proba-aktobe/';
 
-  function cardUrl(code) {
-    var base = NATIVE ? PUBLIC_URL : location.origin + location.pathname;
-    return base + '#/p/' + code;
+  // Номер WhatsApp команды, куда приходят заявки на публикацию: '7XXXXXXXXXX'.
+  // Пусто — WhatsApp сам спросит, какому чату отправить.
+  var TEAM_WHATSAPP = '';
+
+  function pageUrl(hash) {
+    return (NATIVE ? PUBLIC_URL : location.origin + location.pathname) + hash;
   }
 
   // WhatsApp и Telegram: на сайте — новая вкладка, в приложении — переход по адресу,
@@ -99,7 +103,7 @@
     other: 'M12 4l2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8L12 4Z'
   };
   function cover(a, photo) {
-    return '<span class="cover">' + (photo ? '<img src="' + esc(photo) + '" alt="">' : icon(SPHERE_ICON[a.sphere])) + '</span>';
+    return '<span class="cover s-' + a.sphere + '">' + (photo ? '<img src="' + esc(photo) + '" alt="">' : icon(SPHERE_ICON[a.sphere])) + '</span>';
   }
 
   function sphereName(a) { return esc(a.sphereOther || I18N.sphere(a.sphere).name); }
@@ -107,30 +111,60 @@
   // Когда можно прийти: ближайшая свободная дата
   function whenText(a) {
     var open = Rules.openDates(a, localToday());
-    if (open.length) return t('home.nearest', { date: dayLabel(open[0]) });
+    if (open.length) return dayLabel(open[0]);
     return a.dates || a.slot !== 'holidays' ? t('home.noDates') : t('slot.holidays');
   }
 
+  // Строка списка: обложка, название с описанием и три факта, по которым выбирают
   function placeCard(a, href, photo, tag) {
+    var r = Rules.evaluate(a);
+    function fact(label, value) { return '<span><small>' + label + '</small><b>' + value + '</b></span>'; }
     return '<a class="place" href="' + href + '">' + cover(a, photo) +
       '<span class="place-text">' +
+        (tag ? '<em class="tag">' + tag + '</em>' : '') +
         '<strong>' + esc(a.org) + '</strong>' +
-        '<small>' + sphereName(a) + '</small>' +
-        '<small class="when">' + whenText(a) + '</small>' +
-      '</span>' + (tag ? '<em class="tag">' + tag + '</em>' : '') + '</a>';
+        '<small>' + sphereName(a) + ' · ' + t('format.' + r.format) + '</small>' +
+        (a.about ? '<span class="place-about">' + esc(a.about) + '</span>' : '') +
+      '</span>' +
+      '<span class="place-facts">' +
+        fact(t('home.lblNearest'), whenText(a)) +
+        fact(t('card.lblGroup'), t('card.upTo', { size: r.group })) +
+        (a.salary ? fact(t('home.lblSalary'), money(a.salary)) : '') +
+      '</span></a>';
   }
+
+  function money(n) { return n.toLocaleString('ru-RU') + ' ₸'; }
 
   // ---------- Главная: выбор предприятия ----------
 
-  var demoCache = null; // демо-предприятия загружаем один раз
+  var placesCache = null; // общий список загружаем один раз
   var filter = '';      // выбранная сфера; '' — все
 
-  function loadDemo() {
-    if (demoCache) return Promise.resolve(demoCache);
-    return fetch('data/probas.json').then(function (res) {
+  function getJson(url) {
+    return fetch(url).then(function (res) {
       if (!res.ok) throw new Error(res.status);
       return res.json();
-    }).then(function (items) { demoCache = items; return items; });
+    });
+  }
+
+  // Общий список: сначала проверенные предприятия (их добавляет команда, см. tools/publish.js), потом демо
+  function loadPlaces() {
+    var raw = placesCache ? Promise.resolve(placesCache)
+      : Promise.all([getJson('data/businesses.json'), getJson('data/probas.json')]).then(function (x) {
+        placesCache = x[0].concat(x[1]);
+        return placesCache;
+      });
+    return raw.then(function (items) {
+      return items.map(function (item) {
+        var a = Rules.sanitize(item);
+        if (I18N.getLang() === 'kz' && item.aboutKz) a.about = item.aboutKz;
+        return {
+          id: item.id, a: a, href: '#/c/' + item.id,
+          photo: /^data\/photos\/\d+\.jpg$/.test(item.photo) ? item.photo : '',
+          tag: t(a.demo ? 'home.demoTag' : 'home.checkedTag')
+        };
+      });
+    });
   }
 
   function viewHome() {
@@ -143,16 +177,15 @@
       '<p class="muted">' + t('home.demoNote') + '</p>' +
       '<a class="note-link" href="#/safety">' + SHIELD + '<span>' + t('home.noreg') + '</span>' + CHEVRON + '</a>';
 
-    // Сначала свои предприятия (они в памяти устройства), потом демо
+    // Сначала свои предприятия (они в памяти устройства), потом общий список
     var mine = Store.list().map(function (b) {
       return { a: b.answers, href: '#/my/' + b.id, photo: b.photo, tag: t('home.mine') };
     });
     drawPlaces(mine, '');
-    loadDemo().then(function (items) {
-      var all = mine.concat(items.map(function (raw) {
-        var a = Rules.sanitize(raw);
-        if (I18N.getLang() === 'kz' && raw.aboutKz) a.about = raw.aboutKz;
-        return { a: a, href: '#/p/' + Rules.encodeCard(a), photo: '', tag: t('home.demoTag') };
+    loadPlaces().then(function (items) {
+      // Своё предприятие, которое уже опубликовано, второй раз не показываем
+      var all = mine.concat(items.filter(function (i) {
+        return i.a.demo || !mine.some(function (m) { return m.a.bin === i.a.bin; });
       }));
       // Выбранной сферы больше нет (своё предприятие удалили) — показываем все
       if (!all.some(function (i) { return i.a.sphere === filter; })) filter = '';
@@ -299,7 +332,8 @@
         step(1,
           field(t('form.org'), '<input name="org" maxlength="80" autocomplete="organization" value="' + esc(a.org) + '">', '', 'org') +
           field(t('form.bin'), '<input name="bin" inputmode="numeric" maxlength="12" value="' + esc(a.bin) + '">', t('form.binHint'), 'bin') +
-          field(t('form.phone'), '<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="+7 7__ ___ __ __" value="' + esc(a.phone) + '">', '', 'phone')) +
+          field(t('form.phone'), '<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="+7 7__ ___ __ __" value="' + esc(a.phone) + '">', '', 'phone') +
+          (old ? '' : '<div class="try-test"><span>' + t('form.test') + '</span><button class="btn small" type="button" id="fill-test">' + t('form.testFill') + '</button></div>')) +
         step(2,
           field(t('form.sphere'), '<select name="sphere">' + sphereOptions + '</select>', '', 'sphere') +
           '<div class="field other-input" data-field="sphereOther"' + (a.sphere === 'other' ? '' : ' hidden') + '>' +
@@ -363,6 +397,13 @@
     }
     drawPhoto();
 
+    // Тестовые данные кладём в черновик и открываем анкету заново
+    var fill = document.getElementById('fill-test');
+    if (fill) fill.addEventListener('click', function () {
+      saveDraft(Rules.encodeCard(Rules.testBusiness(localToday())));
+      viewForm();
+    });
+
     document.getElementById('add-date').addEventListener('click', function () {
       var d = document.getElementById('new-date').value;
       var slot = f.slot.value;
@@ -395,6 +436,13 @@
       return Rules.evaluate(readForm(f)).blockers.filter(function (b) {
         return fields.indexOf(BLOCKER_FIELD[b.code]) !== -1;
       });
+    }
+
+    // Один БИН — одно предприятие (тестовый БИН можно использовать сколько угодно)
+    function usedBin() {
+      var x = Rules.sanitize(readForm(f));
+      var used = current === 1 && x.bin && !Rules.isTest(x) && Store.list().some(function (b) { return b.id !== id && b.answers.bin === x.bin; });
+      return used ? [{ code: 'binUsed', field: 'bin' }] : [];
     }
 
     // Даты: нужна хотя бы одна
@@ -467,7 +515,7 @@
 
     f.addEventListener('submit', function (e) {
       e.preventDefault();
-      var errs = errorsFor(STEP_FIELDS[current]).concat(noDates(), emptyOthers());
+      var errs = errorsFor(STEP_FIELDS[current]).concat(usedBin(), noDates(), emptyOthers());
       if (errs.length) { showErrors(errs); return; }
       if (current < STEPS) { show(current + 1); return; }
       var result = Rules.evaluate(answers());
@@ -587,12 +635,27 @@
     return t('n.' + n.code, n.params);
   }
 
-  // Профиль глазами школы: всё, что нужно, лежит в ссылке
+  // Профиль по ссылке от предприятия: всё, что нужно, лежит в самой ссылке
   function viewCard(code) {
     var answers = Rules.decodeCard(code);
     renderHeader(t('app.name'));
     if (!answers) { app.innerHTML = '<div class="box bad">' + t('card.bad') + '</div>'; return; }
-    drawProfile(answers, code, null);
+    drawProfile(answers, { code: code });
+  }
+
+  // Предприятие из общего списка. Его открывают и ученики, поэтому телефона здесь нет
+  function viewPlace(id) {
+    var hash = location.hash;
+    renderHeader(t('app.name'));
+    app.innerHTML = '<p class="muted">…</p>';
+    loadPlaces().then(function (items) {
+      if (location.hash !== hash) return; // пока список загружался, человек ушёл с экрана
+      var place = items.filter(function (i) { return i.id === id; })[0];
+      if (place) drawProfile(place.a, { place: place });
+      else app.innerHTML = '<div class="box bad">' + t('card.bad') + '</div>';
+    }, function () {
+      if (location.hash === hash) app.innerHTML = '<div class="box bad">' + t('catalog.error') + '</div>';
+    });
   }
 
   function viewNotFound() {
@@ -616,10 +679,33 @@
     var b = Store.get(id);
     if (!b) { viewNotFound(); return; }
     renderHeader(t('my.title'));
-    var pub = Rules.sanitize(b.answers);
+    drawProfile(b.answers, { code: publicCode(b.answers), business: b });
+    drawPublish(b);
+  }
+
+  // То, что видят другие: в ссылку кладём только свободные даты
+  function publicCode(answers) {
+    var pub = Rules.sanitize(answers);
     pub.dates = openOf(pub);
     pub.busy = [];
-    drawProfile(b.answers, Rules.encodeCard(pub), b);
+    return Rules.encodeCard(pub);
+  }
+
+  // Блок «Общий список» в профиле владельца: черновик, опубликовано или изменено после публикации.
+  // Публикует не сама кнопка, а команда — после звонка в компанию. Так чужой БИН в список не попадёт.
+  function drawPublish(b) {
+    var a = b.answers;
+    var box = document.getElementById('publish');
+    if (Rules.isTest(a)) { box.innerHTML = '<p>' + t('pub.test') + '</p>'; return; }
+    loadPlaces().then(function (items) {
+      var live = items.filter(function (i) { return !i.a.demo && i.a.bin === a.bin; })[0];
+      var same = live && publicCode(live.a) === publicCode(a);
+      var msg = t('pub.msg', { org: a.org, bin: a.bin, url: pageUrl('#/p/' + publicCode(a)) });
+      box.innerHTML = '<p><strong>' + t(same ? 'pub.done' : live ? 'pub.changed' : 'pub.draft') + '</strong></p>' +
+        (same ? '' :
+          '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/' + TEAM_WHATSAPP + '?text=' + encodeURIComponent(msg) + '">' + t(live ? 'pub.resend' : 'pub.send') + '</a>' +
+          '<p class="muted">' + t('pub.note') + (TEAM_WHATSAPP ? '' : ' ' + t('pub.pick')) + '</p>');
+    }).catch(function () { box.innerHTML = '<p>' + t('catalog.error') + '</p>'; });
   }
 
   // Даты для владельца: у каждой кнопка «убрать» или «вернуть»
@@ -636,17 +722,20 @@
   }
 
   // Даты для школы: нажал на дату — открылась запись класса с этой датой
-  function schoolDates(a) {
+  // Ученик (canPick = false) даты только видит
+  function schoolDates(a, canPick) {
     var open = Rules.openDates(a, localToday());
     if (!open.length) return '<p class="muted">' + t(!a.dates && a.slot === 'holidays' ? 'dates.holidays' : 'dates.none') + '</p>';
     return '<div class="chips">' + open.map(function (d) {
-      return '<button type="button" class="chip" data-pick="' + d + '">' + dayLabel(d) + '</button>';
-    }).join('') + '</div><p class="muted no-print">' + t('dates.pick') + '</p>';
+      return canPick
+        ? '<button type="button" class="chip" data-pick="' + d + '">' + dayLabel(d) + '</button>'
+        : '<span class="chip"><span>' + dayLabel(d) + '</span></span>';
+    }).join('') + '</div>' + (canPick ? '<p class="muted no-print">' + t('dates.pick') + '</p>' : '');
   }
 
   function contactsBlock(a) {
     var phone = Rules.normalizePhone(a.phone);
-    if (a.demo || !phone) return '<p class="muted">' + t('contacts.demo') + '</p>';
+    if (!phone || Rules.isTestPhone(a)) return '<p class="muted">' + t('contacts.demo') + '</p>';
     var pretty = '+7 ' + phone.slice(1, 4) + ' ' + phone.slice(4, 7) + ' ' + phone.slice(7, 9) + ' ' + phone.slice(9);
     return '<div class="list">' +
       '<a class="row-link" href="tel:+' + phone + '"><span><strong>' + pretty + '</strong><small>' + t('contacts.call') + '</small></span>' + CHEVRON + '</a>' +
@@ -654,14 +743,18 @@
     '</div>';
   }
 
-  // Один и тот же профиль для школы и для владельца.
-  // code — что уйдёт в ссылке; business — запись из Store, если это владелец, иначе null.
-  function drawProfile(answers, code, business) {
+  // Один и тот же профиль для трёх случаев:
+  //   from.business — владелец: видит всё и управляет датами;
+  //   from.place    — общий список, смотрит ученик: телефона нет, главная кнопка «Показать учителю»;
+  //   только from.code — учитель открыл ссылку от предприятия: видит контакты и записывает класс.
+  function drawProfile(answers, from) {
+    var business = from.business;
+    var place = from.place;
     var r = Rules.evaluate(answers);
     var a = r.answers;
     var sp = I18N.sphere(a.sphere);
     var formatName = t('format.' + r.format);
-    var photo = business ? business.photo : '';
+    var photo = (business || place || {}).photo;
 
     // Программа — лента времени: время слева, точка на линии, что происходит и сколько минут
     var program = r.program.map(function (b) {
@@ -675,25 +768,28 @@
       : t('card.group', { size: r.group });
 
     var ready = r.status !== 'blocked';
-    var url = cardUrl(code);
+    var url = pageUrl(place ? '#/c/' + place.id : '#/p/' + from.code);
     var shareText = t('share.msg', { format: formatName, org: a.org, url: url });
-    var waShare = 'https://wa.me/?text=' + encodeURIComponent(shareText);
+    var waShare = 'https://wa.me/?text=' + encodeURIComponent(place ? t('view.msg', { org: a.org, url: url }) : shareText);
     var copyTool = tool('button', 'type="button" id="copy"', TOOL.link, t('card.copyShort'));
     var printTool = tool('button', 'type="button" id="print"', TOOL.print, t('card.printShort'));
     var actions = !ready ? '' :
       '<div class="tools no-print">' + (business
         ? tool('a', 'target="_blank" rel="noopener" href="https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(shareText) + '"', TOOL.send, 'Telegram') +
           copyTool + printTool +
-          tool('a', 'href="#/p/' + code + '"', TOOL.eye, t('my.view')) +
+          tool('a', 'href="#/p/' + from.code + '"', TOOL.eye, t('my.view')) +
           tool('a', 'href="#/new/' + business.id + '"', TOOL.edit, t('card.editShort'))
         : copyTool + printTool) +
       '</div>';
 
     // Главная кнопка внизу экрана (в зоне большого пальца):
-    // владелец отправляет ссылку в школу, учитель записывает класс.
+    // владелец отправляет ссылку в школу, ученик — своему учителю, учитель записывает класс.
     var bar = !ready ? '' : '<div class="bottombar no-print">' + (business
       ? '<a class="btn primary" target="_blank" rel="noopener" href="' + waShare + '">' + t('card.share') + '</a>'
-      : '<button class="btn primary" type="button" id="to-signup">' + t('card.toSignup') + '</button>') + '</div>';
+      : place
+        ? '<button class="btn" type="button" id="to-signup">' + t('view.teacher') + '</button>' +
+          '<a class="btn primary" target="_blank" rel="noopener" href="' + waShare + '">' + t('view.show') + '</a>'
+        : '<button class="btn primary" type="button" id="to-signup">' + t('card.toSignup') + '</button>') + '</div>';
 
     // Главные факты — крупно, чтобы учитель за секунду понял «когда» и «сколько»
     function fact(label, value, sub, wide) {
@@ -704,7 +800,7 @@
     var fresh = business && savedId === business.id;
 
     app.innerHTML =
-      (a.demo ? '<div class="demo">' + t('card.demo') + '</div>' : '') +
+      (Rules.isTest(a) ? '<div class="demo">' + t('card.demo') + '</div>' : '') +
       (!ready ? '<p class="status blocked">' + t('status.blocked') + '</p>' : '') +
       '<section class="hero">' + cover(a, photo) +
         '<p class="overline">' + sphereName(a) + '</p>' +
@@ -716,7 +812,7 @@
         '<dl class="facts">' +
           fact(t('card.lblWhen'), t('slot.' + a.slot), hh(r.start) + '–' + hh(r.end)) +
           fact(t('card.lblGroup'), t('card.upTo', { size: r.group }), r.sessions > 1 ? groupLine : '') +
-          (a.salary ? fact(t('card.lblSalary'), a.salary.toLocaleString('ru-RU') + ' ₸', '', true) : '') +
+          (a.salary ? fact(t('card.lblSalary'), money(a.salary), '', true) : '') +
         '</dl>' +
       '</section>' +
       (fresh ? '<p class="next-step no-print">' + t('card.nextStep') + '</p>' : '') +
@@ -724,8 +820,9 @@
       // «Что мы поправили» — объяснение для работодателя; учителю итог уже виден в фактах и чек-листе
       (fresh ? listBox('info', t('card.notices'), r.notices.map(noticeText)) : '') +
       actions +
-      (ready ? section(t('dates.title'), business ? ownerDates(a) : schoolDates(a)) : '') +
-      section(t('contacts.title'), contactsBlock(a)) +
+      (ready ? section(t('dates.title'), business ? ownerDates(a) : schoolDates(a, !place)) : '') +
+      (business ? section(t('pub.title'), '<div id="publish" class="panel no-print">…</div>') : '') +
+      (place ? section(t('view.how'), '<p class="panel">' + t('view.howText') + '</p>') : section(t('contacts.title'), contactsBlock(a))) +
       section(t('card.program'), '<ol class="timeline">' + program + '</ol>') +
       '<div class="folds">' +
         fold(t('card.checklist'), r.checklist.length, '<ul class="ticks">' + r.checklist.map(function (c) { return '<li>' + t('c.' + c, { text: esc(a.hazardOther) }) + '</li>'; }).join('') + '</ul>') +
@@ -819,12 +916,11 @@
     if (e.target.id === 'sheet') { e.preventDefault(); dismissSheet(); }
   }, true);
 
-  // Форма для учителя: собирает только класс, число и дату — и открывает WhatsApp работодателя.
+  // Форма для учителя: собирает школу, класс, число и дату — и открывает WhatsApp работодателя.
   // Проверку заявки делает Rules.checkSignup: класс 8–11, от 3 учеников и не больше,
   // чем принимает работодатель, и подтверждение, что всем уже есть 14 лет.
   function signupForm(a, r) {
     var today = localToday();
-    var disabled = a.demo ? ' disabled' : '';
     var start = Math.min(5, r.group);
     // Список свободных дат предприятия. Календарь — только если это каникулы и даты не названы
     var dates = Rules.openDates(a, today);
@@ -834,6 +930,7 @@
         '<button class="icon-btn" type="button" data-close aria-label="' + t('signup.close') + '">' +
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>' +
       '<div class="sheet-body">' +
+        field(t('signup.school'), '<input name="school" maxlength="60" placeholder="' + t('signup.schoolPh') + '">') +
         '<div class="row">' +
           field(t('signup.class'), '<select name="cls">' + Rules.SIGNUP_CLASSES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select>') +
           field(t('signup.count', { max: r.group }), stepper('count', start, 3, r.group)) +
@@ -845,11 +942,10 @@
         '<label class="check"><input type="checkbox" name="age14"> ' + t('signup.age') + '</label>' +
         '<p class="muted">' + t('signup.note') + '</p>' +
         '<div id="signup-errors" role="alert"></div>' +
-        '<p id="signup-sent" class="sent" hidden>' + t('signup.sent') + '</p>' +
+        '<div id="signup-sent" class="sent" role="status" hidden></div>' +
       '</div>' +
       '<div class="sheet-foot">' +
-        (a.demo ? '<p class="muted">' + t('signup.demoOff') + '</p>' : '') +
-        '<button class="btn primary" type="submit"' + disabled + '>' + t('signup.send') + '</button>' +
+        '<button class="btn primary" type="submit">' + t('signup.send') + '</button>' +
       '</div>' +
     '</form></dialog>';
   }
@@ -861,18 +957,20 @@
   }
 
   function sendSignup(f, a, r, formatName) {
-    var phone = Rules.normalizePhone(a.phone);
-    if (!phone) return;
-    var check = Rules.checkSignup(r, { cls: f.cls.value, count: f.count.value, age14: f.age14.checked, date: f.date.value, today: localToday() });
+    var check = Rules.checkSignup(r, { school: f.school.value, cls: f.cls.value, count: f.count.value, age14: f.age14.checked, date: f.date.value, today: localToday() });
     var box = document.getElementById('signup-errors');
     box.innerHTML = check.ok ? '' : listBox('bad', t('signup.fix'), check.errors.map(function (e) { return t('b.' + e.code, e.params); }));
     if (!check.ok) return;
     var msg = t('signup.msg', {
-      format: formatName, org: a.org, cls: check.cls, count: check.count,
+      format: formatName, org: a.org, school: check.school, cls: check.cls, count: check.count,
       date: check.date || '—'
     });
-    openExternal('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg));
-    document.getElementById('signup-sent').hidden = false;
+    var sent = document.getElementById('signup-sent');
+    var test = Rules.isTestPhone(a); // демо и тестовый номер: никому не пишем, показываем текст заявки
+    sent.innerHTML = test ? t('signup.testSent') + '<p class="message">' + esc(msg) + '</p>' : t('signup.sent');
+    sent.hidden = false;
+    sent.scrollIntoView({ block: 'nearest' });
+    if (!test) openExternal('https://wa.me/' + Rules.normalizePhone(a.phone) + '?text=' + encodeURIComponent(msg));
   }
 
   function copyText(text, btn) {
@@ -926,7 +1024,7 @@
     var intro = !I18N.hasChosen() && parts[0] === '';
     // Класс экрана на body: заодно убирает has-bar с прошлого экрана; page-… нужен для раскладки на компьютере
     // Профиль владельца выглядит как профиль для школы, поэтому класс у них один
-    var page = parts[0] === 'my' ? (parts[1] ? 'p' : 'my') : /^(new|p|safety)$/.test(parts[0]) ? parts[0] : 'home';
+    var page = parts[0] === 'my' ? (parts[1] ? 'p' : 'my') : parts[0] === 'c' ? 'p' : /^(new|p|safety)$/.test(parts[0]) ? parts[0] : 'home';
     document.body.className = intro ? 'is-intro' : 'page-' + page;
     if (intro) renderHeader();
     if (intro) viewLang();
@@ -934,6 +1032,7 @@
     else if (parts[0] === 'my' && parts[1]) viewMy(parts[1]);
     else if (parts[0] === 'my') viewMyList();
     else if (parts[0] === 'p' && parts[1]) viewCard(parts[1]);
+    else if (parts[0] === 'c' && parts[1]) viewPlace(parts[1]);
     else if (parts[0] === 'safety') viewSafety();
     else viewHome();
     animate(app, dir);

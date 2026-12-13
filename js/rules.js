@@ -280,6 +280,27 @@
     return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
   }
 
+  // ---------- Тестовые данные ----------
+  // Чтобы посмотреть сервис, не вводя данные настоящей компании. БИН вымышленный,
+  // но с верной контрольной цифрой; телефон — заглушка, на него ничего не отправляется.
+  var TEST_BIN = '210340001239';
+  var TEST_PHONE = '+7 700 000 00 00';
+
+  function testBusiness(today) {
+    return sanitize({
+      org: 'Тестовая кофейня', bin: TEST_BIN, phone: TEST_PHONE,
+      about: 'Варим кофе и печём десерты. Покажем, как работает бариста и из чего складывается цена чашки.',
+      sphere: 'food', show: ['process', 'equipment', 'task'], hazards: ['hot'],
+      slot: 'saturday', dates: upcomingDates('saturday', today, 3), start: 11, hours: 2, group: 8,
+      mentor: true, salary: 150000
+    });
+  }
+
+  // Телефон-заглушка или демо: сообщения не отправляем, а показываем их текст
+  function isTestPhone(a) { return a.demo || normalizePhone(a.phone) === normalizePhone(TEST_PHONE); }
+  // Тестовое предприятие нельзя опубликовать в общем списке
+  function isTest(a) { return isTestPhone(a) || a.bin === TEST_BIN; }
+
   // ---------- Ссылка-карточка ----------
   // Ответы упаковываются прямо в ссылку. Сервера нет, поэтому
   // приложение ничего не хранит, а данные детей в ссылку не попадают вообще.
@@ -314,7 +335,10 @@
   function checkSignup(r, form) {
     var count = parseInt(form.count, 10);
     var cls = parseInt(form.cls, 10);
+    var school = cleanText(form.school, 60);
     var errors = [];
+    // Предприятие должно видеть, кто пишет: школу можно найти и перезвонить
+    if (school.length < 2) errors.push({ code: 'signupSchool' });
     if (SIGNUP_CLASSES.indexOf(cls) === -1) errors.push({ code: 'signupClass' });
     if (!(count >= MIN_GROUP)) errors.push({ code: 'signupMin', params: { min: MIN_GROUP } });
     else if (count > r.group) errors.push({ code: 'signupTooMany', params: { max: r.group } });
@@ -330,7 +354,7 @@
       // Работодатель убрал эту дату или не называл её
       else if (a.busy.indexOf(form.date) !== -1 || (a.dates && a.dates.indexOf(form.date) === -1)) errors.push({ code: 'signupBusy' });
     }
-    return { ok: errors.length === 0, count: count, cls: cls, date: date ? formatDate(form.date) : '', errors: errors };
+    return { ok: errors.length === 0, school: school, count: count, cls: cls, date: date ? formatDate(form.date) : '', errors: errors };
   }
 
   // 'ГГГГ-ММ-ДД' → дата (в UTC, чтобы день недели не зависел от часового пояса) или null
@@ -381,6 +405,9 @@
     upcomingDates: upcomingDates,
     openDates: openDates,
     questionsFor: questionsFor,
+    testBusiness: testBusiness,
+    isTestPhone: isTestPhone,
+    isTest: isTest,
     SIGNUP_CLASSES: SIGNUP_CLASSES,
     sanitize: sanitize,
     isValidBin: isValidBin,

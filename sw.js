@@ -5,11 +5,11 @@
  * сразу доходили до тестировщиков), а если сети нет или она отвечает
  * дольше 3 секунд — открывает сохранённую копию.
  */
-var VERSION = 'synau-v4';
+var VERSION = 'synau-v5';
 var NETWORK_TIMEOUT = 3000;
 var FILES = [
   './', 'index.html', 'css/style.css', 'js/i18n.js', 'js/rules.js', 'js/store.js', 'js/app.js',
-  'data/probas.json', 'manifest.webmanifest', 'icon.svg'
+  'data/probas.json', 'data/businesses.json', 'manifest.webmanifest', 'icon.svg'
 ];
 
 self.addEventListener('install', function (e) {
