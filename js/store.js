@@ -12,7 +12,7 @@
  *   answers — ответы анкеты (проходят очистку sanitize),
  *   photo   — уменьшенная картинка в виде текста data:image/jpeg;base64,… или ''.
  *
- * Здесь же хранится выбранный город (getCity, setCity).
+ * Здесь же хранятся выбранный город (getCity, setCity) и роль (getRole, setRole).
  */
 (function (root) {
   'use strict';
@@ -20,6 +20,7 @@
   var Rules = typeof module !== 'undefined' && module.exports ? require('./rules.js') : root.Rules;
   var KEY = 'synau-businesses';
   var CITY = 'synau-city'; // город, который выбрал человек; геолокацию не спрашиваем
+  var ROLE = 'synau-role'; // предприниматель, учитель или школьник
 
   // Пускаем только картинку JPEG, которую сделало само приложение
   function cleanPhoto(p) {
@@ -68,16 +69,23 @@
       return !!save(id, b.answers, b.photo);
     }
 
-    // Выбранный город или '' — ещё не выбирал
-    var city = '';
-    try { city = storage.getItem(CITY) || ''; } catch (e) { /* память запрещена: помним до закрытия страницы */ }
-    function getCity() { return Rules.CITIES.indexOf(city) === -1 ? '' : city; }
-    function setCity(id) {
-      city = id;
-      try { storage.setItem(CITY, id); } catch (e) { /* ничего */ }
+    // Один выбор из списка allowed. get вернёт '', если человек ещё не выбирал
+    function choice(key, allowed) {
+      var now = '';
+      try { now = storage.getItem(key) || ''; } catch (e) { /* память запрещена: помним до закрытия страницы */ }
+      return {
+        get: function () { return allowed.indexOf(now) === -1 ? '' : now; },
+        set: function (id) {
+          now = id;
+          try { storage.setItem(key, id); } catch (e) { /* ничего */ }
+        }
+      };
     }
+    var city = choice(CITY, Rules.CITIES);
+    var role = choice(ROLE, Rules.ROLES);
 
-    return { list: list, get: get, save: save, remove: remove, setBusy: setBusy, getCity: getCity, setCity: setCity };
+    return { list: list, get: get, save: save, remove: remove, setBusy: setBusy,
+      getCity: city.get, setCity: city.set, getRole: role.get, setRole: role.set };
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { create: create };

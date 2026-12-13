@@ -58,3 +58,15 @@ test('Город: запоминается, чужое значение не п�
   s.setCity('taraz');
   assert.strictEqual(s.getCity(), 'taraz');
 });
+
+test('Роль: помним выбор, чужое значение не принимаем, город при этом не меняется', () => {
+  const mem = memory();
+  const s = Store.create(mem);
+  assert.strictEqual(s.getRole(), '');
+  s.setCity('taraz');
+  s.setRole('teacher');
+  assert.strictEqual(Store.create(mem).getRole(), 'teacher');
+  assert.strictEqual(Store.create(mem).getCity(), 'taraz');
+  s.setRole('admin');
+  assert.strictEqual(s.getRole(), '');
+});

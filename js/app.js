@@ -6,7 +6,6 @@
  *   #/c/<id>      — предприятие из общего списка: его смотрят ученики, телефона здесь нет
  *   #/p/<код>     — профиль по ссылке, которую предприятие само отправило в школу: с контактами
  *   #/new         — анкета предприятия (#/new/<id> — изменить, #/new/<id>/5 — сразу с 5-го шага)
- *   #/my          — предприятия, созданные на этом устройстве
  *   #/my/<id>     — профиль глазами владельца: даты, фото, ссылка для школы
  *   #/safety      — безопасность и данные
  *
@@ -65,7 +64,7 @@
   function cityNow() { return Store.getCity() || Rules.CITIES[0]; }
 
   // ---------- Шапка ----------
-  // Слева «назад» (не на главной), по центру заголовок экрана, справа кнопка «Предприятиям» и язык.
+  // Слева «назад» (не на главной), по центру заголовок экрана, справа роль (на главной) и язык.
 
   var CHEVRON = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 
@@ -75,14 +74,13 @@
     document.title = t('app.name') + ' · ' + I18N.city(cityNow());
     var brand = document.getElementById('brand');
     brand.innerHTML = home ? t('app.name') : esc(title);
-    document.getElementById('city').innerHTML = home ? cityButton() : '';
+    document.getElementById('city').innerHTML = home && Store.getRole() !== 'business' ? cityButton() : ''; // город предприятия спрашивает анкета
     brand.className = 'brand' + (home ? ' is-home' : '');
     document.getElementById('back').hidden = home;
     document.getElementById('back').setAttribute('aria-label', t('nav.back'));
-    // Ещё нет своих предприятий — сразу открываем анкету, иначе — список своих
-    var business = document.getElementById('business');
-    business.textContent = t('nav.business');
-    business.href = Store.list().length ? '#/my' : '#/new';
+    var role = document.getElementById('role');
+    role.hidden = !home || !Store.getRole();
+    role.innerHTML = role.hidden ? '' : t('role.' + Store.getRole()) + CHEVRON;
     document.getElementById('lang').textContent = t('lang.other');
   }
 
@@ -178,14 +176,47 @@
     });
   }
 
-  function viewHome() {
+  // Три шага «Как это работает»: у каждой роли свои (тексты how.<роль>.1 … 3)
+  function howSteps(role) {
+    return '<section class="wrap"><h2 class="home-title">' + t('how.title') + '</h2><ol class="how">' +
+      [1, 2, 3].map(function (n) {
+        return '<li><i>0' + n + '</i><strong>' + t('how.' + role + '.' + n) + '</strong><p>' + t('how.' + role + '.' + n + 't') + '</p></li>';
+      }).join('') + '</ol></section>';
+  }
+
+  // Конец главной и пустая шторка для выбора города или роли
+  function homeEnd() {
+    return '<div class="wrap"><a class="note-link" href="#/safety">' + SHIELD + '<span>' + t('home.noreg') + '</span>' + CHEVRON + '</a></div>' +
+      '<dialog id="sheet" class="sheet from-top" aria-labelledby="sheet-title"></dialog>';
+  }
+
+  // Главная предпринимателя: добавить предприятие и список своих
+  function viewBusinessHome() {
     renderHeader();
-    var business = document.getElementById('business').getAttribute('href'); // анкета или список своих
+    var mine = Store.list();
+    app.innerHTML =
+      '<section class="splash is-short sky-' + Art.daytime(new Date().getHours()) + '">' + Art.scene() +
+        '<div class="wrap"><h1>' + t('biz.title') + '</h1><p class="lead">' + t('biz.text') + '</p>' +
+          '<a class="btn primary" href="#/new">' + t('biz.go') + '</a></div></section>' +
+      (mine.length ? '<section class="wrap"><h2 class="home-title">' + t('my.title') + '</h2><div class="places">' +
+        mine.map(function (b) {
+          return placeCard(b.answers, '#/my/' + b.id, b.photo, I18N.city(b.answers.city));
+        }).join('') + '</div><p class="muted">' + t('my.note') + '</p></section>' : '') +
+      howSteps('business') +
+      '<section class="band"><img src="img/craft.webp" alt="" loading="lazy" decoding="async"><div class="wrap">' +
+        Art.shanyrak() + '<h2 class="home-title">' + t('biz.call') + '</h2><p>' + t('biz.callText') + '</p>' +
+      '</div></section>' + homeEnd();
+    window.scrollTo(0, homeScroll);
+  }
+
+  // Главная учителя и школьника: город, шар с профессиями и список предприятий
+  function viewHome(role) {
+    renderHeader();
     app.innerHTML =
       '<section class="splash sky-' + Art.daytime(new Date().getHours()) + '">' + Art.scene() +
         '<div class="wrap">' +
           '<p class="overline">' + cityButton() + '<span>' + t('home.over') + '</span></p>' +
-          '<h1>' + t('home.hero') + '</h1>' +
+          '<h1>' + t('home.hero.' + role) + '</h1>' +
           '<div class="orbit" id="orbit" role="group" aria-label="' + t('home.pick') + '">' +
             '<div class="orb">' + Art.ball() + '<span id="orb-icon"></span></div>' +
             '<div id="spots"></div>' +
@@ -200,19 +231,7 @@
         '<div id="list" class="places"></div>' +
         '<p class="muted">' + t('home.demoNote') + '</p>' +
       '</section>' +
-      '<section class="wrap"><h2 class="home-title">' + t('how.title') + '</h2><ol class="how">' +
-        [1, 2, 3].map(function (n) {
-          return '<li><i>0' + n + '</i><strong>' + t('how.' + n) + '</strong><p>' + t('how.' + n + 't') + '</p></li>';
-        }).join('') + '</ol></section>' +
-      '<section class="band"><img src="img/craft.webp" alt="" loading="lazy" decoding="async"><div class="wrap">' +
-        Art.shanyrak() +
-        '<p class="overline">' + t('nav.business') + '</p>' +
-        '<h2 class="home-title">' + t('biz.title') + '</h2>' +
-        '<p>' + t('biz.text') + '</p>' +
-        '<a class="btn primary" href="' + business + '">' + t(business === '#/my' ? 'my.title' : 'biz.go') + '</a>' +
-      '</div></section>' +
-      '<div class="wrap"><a class="note-link" href="#/safety">' + SHIELD + '<span>' + t('home.noreg') + '</span>' + CHEVRON + '</a></div>' +
-      '<dialog id="sheet" class="sheet from-top" aria-labelledby="sheet-title"></dialog>';
+      howSteps(role) + homeEnd();
     startOrbit(Object.keys(TRY).slice(0, 5));
     document.getElementById('go').addEventListener('click', function () {
       // Профессию выбрали на шаре — сразу включаем этот фильтр в списке
@@ -221,10 +240,10 @@
       document.querySelector('#choose h2').scrollIntoView({ behavior: 'smooth' });
     });
 
-    // Сначала свои предприятия (они в памяти устройства), потом общий список
+    // Сначала предприятия с этого же устройства (открываем так, как их видит школа), потом общий список
     var city = cityNow();
     var mine = Store.list().filter(function (b) { return b.answers.city === city; }).map(function (b) {
-      return { a: b.answers, href: '#/my/' + b.id, photo: b.photo, tag: t('home.mine') };
+      return { a: b.answers, href: '#/p/' + publicCode(b.answers), photo: b.photo, tag: t('home.mine') };
     });
     drawPlaces(mine, '');
     loadPlaces().then(function (items) {
@@ -348,7 +367,7 @@
     });
   }
 
-  // Первый запуск: выбор языка, после него — города (viewCity). Текст сразу на двух языках — человек ещё не выбрал.
+  // Первый запуск: выбор языка, после него — роли (viewRole) и города (viewCity). Текст сразу на двух языках — человек ещё не выбрал.
   // Показываем только на главной: учитель, открывший ссылку на карточку, сразу видит пробу.
   function viewLang() {
     app.innerHTML =
@@ -364,6 +383,54 @@
     [].forEach.call(app.querySelectorAll('[data-lang]'), function (b) {
       b.addEventListener('click', function () { I18N.setLang(b.getAttribute('data-lang')); langSwitch = true; route(); });
     });
+  }
+
+  // ---------- Выбор роли (тестовая версия) ----------
+  // Роль решает, что человек видит: предприниматель — анкету и свои предприятия,
+  // учитель — список и запись класса, школьник — только просмотр.
+  // Это не защита: роль никто не проверяет. В рабочей версии предприятие подтвердит звонок, а учителя — код школы.
+
+  var ROLE_ICON = {
+    business: 'M4 8h16v12H4V8Zm5 0V5h6v3M4 13h16M12 12v2',
+    teacher: 'M4 5h16v10H4V5Zm8 10v5m-4 0h8M8 9h8M8 12h5',
+    student: SPHERE_ICON.edu
+  };
+
+  function roleGrid() {
+    var now = Store.getRole();
+    return '<div class="role-grid">' + Rules.ROLES.map(function (r) {
+      return '<button class="role-card" type="button" data-role="' + r + '"' + (r === now ? ' aria-current="true"' : '') + '>' +
+        '<i>' + icon(ROLE_ICON[r]) + '</i><span><strong>' + t('role.i.' + r) + '</strong><small>' + t('role.text.' + r) + '</small></span></button>';
+    }).join('') + '</div><p class="muted">' + t('role.note') + '</p>';
+  }
+
+  function bindRoles(box, onPick) {
+    [].forEach.call(box.querySelectorAll('[data-role]'), function (b) {
+      b.addEventListener('click', function () { Store.setRole(b.getAttribute('data-role')); onPick(); });
+    });
+  }
+
+  function viewRole() {
+    app.innerHTML = '<section class="intro"><h1>' + t('role.title') + '</h1>' + roleGrid() + '</section>';
+    bindRoles(app, route);
+  }
+
+  // Шторка сверху: и для городов, и для ролей. bind — bindCities или bindRoles, done — что сделать после выбора
+  function openTop(title, content, bind, done) {
+    var d = document.getElementById('sheet');
+    d.innerHTML = '<div class="sheet-head"><h2 id="sheet-title">' + title + '</h2>' + closeButton() + '</div>' +
+      '<div class="sheet-body">' + content + '</div>';
+    bind(d, function () {
+      afterSheet = done; // сначала шторка закроется, потом рисуем главную заново
+      dismissSheet();
+    });
+    openSheet();
+    var now = d.querySelector('[aria-current]');
+    if (now) now.focus({ preventScroll: true });
+  }
+
+  function openRoles() {
+    openTop(t('role.title'), roleGrid(), bindRoles, function () { window.scrollTo(0, 0); route(); });
   }
 
   // ---------- Выбор города ----------
@@ -408,7 +475,7 @@
     }, function () { /* без этого тоже можно выбрать */ });
   }
 
-  // Самый первый запуск: сразу после выбора языка, без шапки
+  // Самый первый запуск: сразу после выбора роли, без шапки
   function viewCity() {
     app.innerHTML = '<section class="intro"><h1>' + t('city.title') + '</h1>' + cityGrid() + '</section>';
     bindCities(app, route);
@@ -416,17 +483,8 @@
 
   // Список городов на главной — та же шторка, что и запись класса, только выезжает сверху
   function openCities() {
-    var d = document.getElementById('sheet');
-    d.innerHTML = '<div class="sheet-head"><h2 id="sheet-title">' + t('city.title') + '</h2>' + closeButton() + '</div>' +
-      '<div class="sheet-body">' + cityGrid() + '</div>';
-    bindCities(d, function () {
-      // Закрываем шторку, потом рисуем главную заново — на том же месте страницы
-      afterSheet = function () { langSwitch = true; route(); };
-      dismissSheet();
-    });
-    openSheet();
-    var now = d.querySelector('[aria-current]');
-    if (now) now.focus({ preventScroll: true });
+    // Остаёмся на том же месте страницы
+    openTop(t('city.title'), cityGrid(), bindCities, function () { langSwitch = true; route(); });
   }
 
   // ---------- Анкета работодателя ----------
@@ -860,17 +918,6 @@
   }
 
   // Список своих предприятий
-  function viewMyList() {
-    renderHeader(t('my.title'));
-    app.innerHTML =
-      '<div class="places">' + Store.list().map(function (b) {
-        return placeCard(b.answers, '#/my/' + b.id, b.photo, I18N.city(b.answers.city));
-      }).join('') + '</div>' +
-      '<a class="btn primary" href="#/new">' + t('my.add') + '</a>' +
-      '<p class="muted">' + t('my.note') + '</p>';
-  }
-
-  // Профиль глазами владельца. В ссылку для школы кладём только свободные даты.
   function viewMy(id) {
     var b = Store.get(id);
     if (!b) { viewNotFound(); return; }
@@ -946,6 +993,9 @@
   function drawProfile(answers, from) {
     var business = from.business;
     var place = from.place;
+    // Роль меняет только вид. Без роли (открыли по ссылке) показываем обе кнопки
+    var student = !business && Store.getRole() === 'student';
+    var teacher = Store.getRole() === 'teacher';
     var r = Rules.evaluate(answers);
     var a = r.answers;
     var sp = I18N.sphere(a.sphere);
@@ -966,7 +1016,7 @@
     var ready = r.status !== 'blocked';
     var url = pageUrl(place ? '#/c/' + place.id : '#/p/' + from.code);
     var shareText = t('share.msg', { format: formatName, org: a.org, city: I18N.city(a.city), url: url });
-    var waShare = 'https://wa.me/?text=' + encodeURIComponent(place ? t('view.msg', { org: a.org, url: url }) : shareText);
+    var waShare = 'https://wa.me/?text=' + encodeURIComponent(place || student ? t('view.msg', { org: a.org, url: url }) : shareText);
     var copyTool = tool('button', 'type="button" id="copy"', TOOL.link, t('card.copyShort'));
     var printTool = tool('button', 'type="button" id="print"', TOOL.print, t('card.printShort'));
     var actions = !ready ? '' :
@@ -982,8 +1032,8 @@
     // владелец отправляет ссылку в школу, ученик — своему учителю, учитель записывает класс.
     var bar = !ready ? '' : '<div class="bottombar no-print">' + (business
       ? '<a class="btn primary" target="_blank" rel="noopener" href="' + waShare + '">' + t('card.share') + '</a>'
-      : place
-        ? '<button class="btn" type="button" id="to-signup">' + t('view.teacher') + '</button>' +
+      : student || (place && !teacher)
+        ? (student ? '' : '<button class="btn" type="button" id="to-signup">' + t('view.teacher') + '</button>') +
           '<a class="btn primary" target="_blank" rel="noopener" href="' + waShare + '">' + t('view.show') + '</a>'
         : '<button class="btn primary" type="button" id="to-signup">' + t('card.toSignup') + '</button>') + '</div>';
 
@@ -1016,9 +1066,9 @@
       // «Что мы поправили» — объяснение для работодателя; учителю итог уже виден в фактах и чек-листе
       (fresh ? listBox('info', t('card.notices'), r.notices.map(noticeText)) : '') +
       actions +
-      (ready ? section(t('dates.title'), business ? ownerDates(a) : schoolDates(a, !place)) : '') +
+      (ready ? section(t('dates.title'), business ? ownerDates(a) : schoolDates(a, teacher || (!place && !student))) : '') +
       (business ? section(t('pub.title'), '<div id="publish" class="panel no-print">…</div>') : '') +
-      (place ? section(t('view.how'), '<p class="panel">' + t('view.howText') + '</p>') : section(t('contacts.title'), contactsBlock(a))) +
+      (place || student ? section(t('view.how'), '<p class="panel">' + t(teacher ? 'view.howTeacher' : 'view.howText') + '</p>') : section(t('contacts.title'), contactsBlock(a))) +
       section(t('card.program'), '<ol class="timeline">' + program + '</ol>') +
       '<div class="folds">' +
         fold(t('card.checklist'), r.checklist.length, '<ul class="ticks">' + r.checklist.map(function (c) { return '<li>' + t('c.' + c, { text: esc(a.hazardOther) }) + '</li>'; }).join('') + '</ul>') +
@@ -1029,7 +1079,7 @@
         '<button class="btn danger no-print" type="button" id="delete">' + t('my.delete') + '</button>' : '');
 
     // Шторка с записью класса живёт в #dock рядом с нижней кнопкой и исчезает вместе с ней при смене экрана
-    dock.innerHTML = bar + (ready && !business ? signupForm(a, r) : '');
+    dock.innerHTML = bar + (ready && !business && !student ? signupForm(a, r) : '');
     if (bar) document.body.classList.add('has-bar');
 
     if (business) bindOwner(business);
@@ -1115,6 +1165,7 @@
 
   document.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('[data-cities]')) { openCities(); return; }
+    if (e.target.closest && e.target.closest('[data-roles]')) { openRoles(); return; }
     var d = document.getElementById('sheet');
     if (!d) return;
     if (e.target === d || (e.target.closest && e.target.closest('[data-close]'))) dismissSheet();
@@ -1229,22 +1280,25 @@
     if (document.body.classList.contains('page-home')) homeScroll = window.scrollY;
     dock.innerHTML = '';
     var parts = h.split('/');
-    // Первый запуск: сначала язык, потом город. Только на главной — по ссылке на профиль ничего не спрашиваем
-    var intro = parts[0] === '' && (!I18N.hasChosen() ? 'lang' : !Store.getCity() ? 'city' : '');
     // Класс экрана на body: заодно убирает has-bar с прошлого экрана; page-… нужен для раскладки на компьютере
     // Профиль владельца выглядит как профиль для школы, поэтому класс у них один
-    var page = parts[0] === 'my' ? (parts[1] ? 'p' : 'my') : parts[0] === 'c' ? 'p' : /^(new|p|safety)$/.test(parts[0]) ? parts[0] : 'home';
+    var page = parts[0] === 'c' || (parts[0] === 'my' && parts[1]) ? 'p' : /^(new|p|safety)$/.test(parts[0]) ? parts[0] : 'home';
+    // Первый запуск: язык, роль, город (предпринимателю город задаст анкета).
+    // Только на главной — по ссылке на профиль ничего не спрашиваем
+    var role = Store.getRole();
+    var intro = page === 'home' && (!I18N.hasChosen() ? 'lang' : !role ? 'role' : role !== 'business' && !Store.getCity() ? 'city' : '');
     document.body.className = intro ? 'is-intro' : 'page-' + page;
     if (intro) renderHeader();
     if (intro === 'lang') viewLang();
+    else if (intro === 'role') viewRole();
     else if (intro) viewCity();
     else if (parts[0] === 'new') viewForm(parts[1], parts[2]);
     else if (parts[0] === 'my' && parts[1]) viewMy(parts[1]);
-    else if (parts[0] === 'my') viewMyList();
     else if (parts[0] === 'p' && parts[1]) viewCard(parts[1]);
     else if (parts[0] === 'c' && parts[1]) viewPlace(parts[1]);
     else if (parts[0] === 'safety') viewSafety();
-    else viewHome();
+    else if (role === 'business') viewBusinessHome();
+    else viewHome(role || 'student');
     animate(app, dir);
     window.scrollTo(0, 0);
     paintHeader();

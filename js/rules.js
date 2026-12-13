@@ -26,6 +26,9 @@
   var MAX_ABOUT = 300;      // длина описания: оно едет в ссылке, а длинные ссылки рвутся в мессенджерах
   var MAX_DATES = 20;
 
+  // Кто пользуется сайтом. В тестовой версии роль человек выбирает сам, в рабочей её нужно будет подтвердить
+  var ROLES = ['business', 'teacher', 'student'];
+
   // Города. Астаны, Алматы и Шымкента нет намеренно: молодёжь уезжает туда, а мы помогаем остальным городам.
   // Первый — город пилота: он же подставляется в старые ссылки, где города ещё не было
   var CITIES = ['aktobe', 'karaganda', 'oral', 'atyrau', 'kostanay', 'pavlodar', 'oskemen', 'taraz'];
@@ -423,6 +426,7 @@
     MAX_HOURS: MAX_HOURS,
     MAX_ABOUT: MAX_ABOUT,
     CITIES: CITIES,
+    ROLES: ROLES,
     SPHERES: SPHERES,
     SHOW: SHOW,
     HAZARDS: HAZARDS
