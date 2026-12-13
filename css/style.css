@@ -106,7 +106,6 @@ body.is-intro header { display: none; }
 }
 .bottombar .btn { margin: 0; }
 .bottombar .btn:not(.primary) { flex: 0 0 34%; }
-@media (min-width: 672px) { .bottombar { padding-left: calc(50% - 304px); padding-right: calc(50% - 304px); } }
 
 
 /* ---------- Анкета по шагам ---------- */
@@ -340,3 +339,21 @@ input:focus, select:focus { box-shadow: 0 0 0 4px var(--brand-soft); }
 .folds { margin-top: 12px; }
 .bin { margin: 16px 4px 0; }
 @media print { .hero, .timeline, .folds { border-color: #bbb; } .timeline li { break-inside: avoid; } }
+
+/* ---------- Широкий экран (компьютер, планшет) ----------
+ * Сайт выглядит так же, как Android-приложение: колонка шириной с телефон по центру,
+ * шапка, нижняя кнопка и шторка — в пределах этой колонки. На телефоне это правило не срабатывает.
+ */
+@media (min-width: 600px) {
+  :root { --app-w: 420px; }
+  html { background: #dde2df; }
+  body { background: transparent; }
+  body::before { content: ""; position: fixed; z-index: -1; top: 0; bottom: 0; left: calc(50% - var(--app-w) / 2); width: var(--app-w);
+    background: var(--bg); box-shadow: 0 0 0 1px rgba(0, 0, 0, .05), 0 12px 48px rgba(0, 0, 0, .10); }
+  header { background: none; border-bottom: 0; }
+  header .bar { max-width: var(--app-w); background: var(--surface); border-bottom: 1px solid var(--line); }
+  main { max-width: var(--app-w); min-height: calc(100vh - 57px); }
+  .bottombar { left: calc(50% - var(--app-w) / 2); right: auto; width: var(--app-w); }
+  .sheet { max-width: var(--app-w); }
+}
+@media print { html, body { background: #fff; } body::before { display: none; } }
