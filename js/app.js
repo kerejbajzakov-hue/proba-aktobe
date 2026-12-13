@@ -2,13 +2,14 @@
  * app.js — экраны приложения.
  *
  * Адрес после # определяет экран (это называется «роутер»):
- *   #/            — главная
- *   #/new         — анкета работодателя (#/new/<код> — изменить готовую)
- *   #/p/<код>     — карточка пробы (её получает школа)
- *   #/catalog     — список проб (пока демо)
+ *   #/            — главная: выбор предприятия
+ *   #/p/<код>     — профиль предприятия, каким его видит школа
+ *   #/new         — анкета предприятия (#/new/<id> — изменить, #/new/<id>/5 — сразу с 5-го шага)
+ *   #/my          — предприятия, созданные на этом устройстве
+ *   #/my/<id>     — профиль глазами владельца: даты, фото, ссылка для школы
  *   #/safety      — безопасность и данные
  *
- * Вся логика решений живёт в rules.js, тексты — в i18n.js.
+ * Вся логика решений живёт в rules.js, тексты — в i18n.js, память устройства — в store.js.
  * Здесь только показываем результат и собираем ответы.
  */
 (function () {
@@ -57,7 +58,7 @@
   }
 
   // ---------- Шапка ----------
-  // Как в приложении: слева «назад» (не на главной), по центру заголовок экрана, справа язык.
+  // Слева «назад» (не на главной), по центру заголовок экрана, справа кнопка «Предприятиям» и язык.
 
   var CHEVRON = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 
@@ -65,36 +66,124 @@
     var home = !title;
     document.documentElement.lang = I18N.getLang() === 'kz' ? 'kk' : 'ru';
     document.title = t('app.name') + ' · ' + t('app.city');
-    document.getElementById('brand').textContent = home ? t('app.name') + ' · ' + t('app.city') : title;
-    document.getElementById('brand').className = 'brand' + (home ? ' is-home' : '');
+    var brand = document.getElementById('brand');
+    brand.innerHTML = home ? t('app.name') + '<span class="city"> · ' + t('app.city') + '</span>' : esc(title);
+    brand.className = 'brand' + (home ? ' is-home' : '');
     document.getElementById('back').hidden = home;
     document.getElementById('back').setAttribute('aria-label', t('nav.back'));
+    // Ещё нет своих предприятий — сразу открываем анкету, иначе — список своих
+    var business = document.getElementById('business');
+    business.textContent = t('nav.business');
+    business.href = Store.list().length ? '#/my' : '#/new';
     document.getElementById('lang').textContent = t('lang.other');
   }
 
-  // ---------- Главная ----------
+  // ---------- Предприятие в списке ----------
 
   // Простые иконки прямо в коде: не нужно ничего скачивать
-  var ICON = {
-    work: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6m-11 0h16a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a1 1 0 0 1 1-1Zm-1 6h18"/></svg>',
-    school: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2 9l10 5 10-5-10-5Zm-6 7.2V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.8M22 9v6"/></svg>',
-    shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3Zm-3.5 9 2.5 2.5 4.5-5"/></svg>'
-  };
+  function icon(path) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>'; }
+  var SHIELD = icon('M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3Zm-3.5 9 2.5 2.5 4.5-5');
 
-  // Главная: заголовок в одну мысль и две большие кнопки ролей. Больше ничего —
-  // всё остальное человек узнает по ходу анкеты.
+  // Если владелец не поставил фото, на обложке — значок сферы
+  var SPHERE_ICON = {
+    med: 'M9 4h6v5h5v6h-5v5H9v-5H4V9h5V4Z',
+    auto: 'M3 17v-4l2-1 2-5h10l2 5 2 1v4H3Zm2-5h14M6 17v2m12-2v2M7 14.5h.01M17 14.5h.01',
+    it: 'M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 6l-3 12',
+    food: 'M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V9Zm11 1h2a2.5 2.5 0 0 1 0 5h-2M8.5 3v3M12.5 3v3',
+    factory: 'M3 20V10l6 4v-4l6 4V5h5v15H3Zm4-3h.01M12 17h.01M16.5 17h.01',
+    trade: 'M5 8h14l1 12H4L5 8Zm4 0a3 3 0 0 1 6 0',
+    build: 'M3 18h18M5 18v-3a7 7 0 0 1 14 0v3M10 9V6h4v3',
+    edu: 'M12 4 2 9l10 5 10-5-10-5Zm-6 7.2V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.8',
+    agro: 'M12 20v-9m0 0c0-4-3-6-7-6 0 4 3 6 7 6Zm0 3c0-3 3-5 7-5 0 3-3 5-7 5Z',
+    finance: 'M5 20V10M12 20V4M19 20v-7',
+    other: 'M12 4l2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8L12 4Z'
+  };
+  function cover(a, photo) {
+    return '<span class="cover">' + (photo ? '<img src="' + esc(photo) + '" alt="">' : icon(SPHERE_ICON[a.sphere])) + '</span>';
+  }
+
+  function sphereName(a) { return esc(a.sphereOther || I18N.sphere(a.sphere).name); }
+
+  // Когда можно прийти: ближайшая свободная дата
+  function whenText(a) {
+    var open = Rules.openDates(a, localToday());
+    if (open.length) return t('home.nearest', { date: dayLabel(open[0]) });
+    return a.dates || a.slot !== 'holidays' ? t('home.noDates') : t('slot.holidays');
+  }
+
+  function placeCard(a, href, photo, tag) {
+    return '<a class="place" href="' + href + '">' + cover(a, photo) +
+      '<span class="place-text">' +
+        '<strong>' + esc(a.org) + '</strong>' +
+        '<small>' + sphereName(a) + '</small>' +
+        '<small class="when">' + whenText(a) + '</small>' +
+      '</span>' + (tag ? '<em class="tag">' + tag + '</em>' : '') + '</a>';
+  }
+
+  // ---------- Главная: выбор предприятия ----------
+
+  var demoCache = null; // демо-предприятия загружаем один раз
+  var filter = '';      // выбранная сфера; '' — все
+
+  function loadDemo() {
+    if (demoCache) return Promise.resolve(demoCache);
+    return fetch('data/probas.json').then(function (res) {
+      if (!res.ok) throw new Error(res.status);
+      return res.json();
+    }).then(function (items) { demoCache = items; return items; });
+  }
+
   function viewHome() {
     renderHeader();
     app.innerHTML =
       '<h1 class="home-title">' + t('home.title') + '</h1>' +
       '<p class="lead">' + t('home.lead') + '</p>' +
-      '<div class="tiles">' +
-        '<a class="tile primary" href="#/new">' + ICON.work +
-          '<strong>' + t('home.employer') + '</strong><small>' + t('home.employerSub') + '</small></a>' +
-        '<a class="tile" href="#/catalog">' + ICON.school +
-          '<strong>' + t('home.teacher') + '</strong><small>' + t('home.teacherSub') + '</small></a>' +
-      '</div>' +
-      '<a class="note-link" href="#/safety">' + ICON.shield + '<span>' + t('home.noreg') + '</span>' + CHEVRON + '</a>';
+      '<div id="filters" class="chips scroll"></div>' +
+      '<div id="list" class="places"></div>' +
+      '<p class="muted">' + t('home.demoNote') + '</p>' +
+      '<a class="note-link" href="#/safety">' + SHIELD + '<span>' + t('home.noreg') + '</span>' + CHEVRON + '</a>';
+
+    // Сначала свои предприятия (они в памяти устройства), потом демо
+    var mine = Store.list().map(function (b) {
+      return { a: b.answers, href: '#/my/' + b.id, photo: b.photo, tag: t('home.mine') };
+    });
+    drawPlaces(mine, '');
+    loadDemo().then(function (items) {
+      var all = mine.concat(items.map(function (raw) {
+        var a = Rules.sanitize(raw);
+        if (I18N.getLang() === 'kz' && raw.aboutKz) a.about = raw.aboutKz;
+        return { a: a, href: '#/p/' + Rules.encodeCard(a), photo: '', tag: t('home.demoTag') };
+      }));
+      // Выбранной сферы больше нет (своё предприятие удалили) — показываем все
+      if (!all.some(function (i) { return i.a.sphere === filter; })) filter = '';
+      drawPlaces(all, '');
+      // Вернулись на главную с выбранной сферой — прокручиваем фильтр к ней
+      var on = document.querySelector('#filters [aria-pressed="true"]');
+      if (on) on.parentNode.scrollLeft = on.offsetLeft - 16;
+    }, function () { drawPlaces(mine, '<div class="box bad">' + t('catalog.error') + '</div>'); });
+  }
+
+  function drawPlaces(items, after) {
+    var list = document.getElementById('list');
+    if (!list) return; // пользователь уже ушёл с экрана
+    var spheres = Rules.SPHERES.filter(function (s) { return items.some(function (i) { return i.a.sphere === s; }); });
+    list.innerHTML = items.filter(function (i) { return !filter || i.a.sphere === filter; }).map(function (i) {
+      return placeCard(i.a, i.href, i.photo, i.tag);
+    }).join('') + after;
+
+    var box = document.getElementById('filters');
+    box.innerHTML = spheres.length < 2 ? '' : [''].concat(spheres).map(function (s) {
+      return '<button type="button" class="chip" data-sphere="' + s + '" aria-pressed="' + (s === filter) + '">' +
+        (s ? esc(I18N.sphere(s).name) : t('home.all')) + '</button>';
+    }).join('');
+    [].forEach.call(box.querySelectorAll('[data-sphere]'), function (b) {
+      b.addEventListener('click', function () {
+        filter = b.getAttribute('data-sphere');
+        var left = box.scrollLeft;
+        drawPlaces(items, after);
+        box.scrollLeft = left;
+      });
+    });
   }
 
   // Первый запуск: выбор языка. Текст сразу на двух языках — человек ещё не выбрал.
@@ -117,11 +206,55 @@
 
   // ---------- Анкета работодателя ----------
 
-  function checkboxes(name, values, prefix, selected) {
+  function checkboxes(name, values, label, selected) {
     return values.map(function (v) {
       var on = selected.indexOf(v) !== -1 ? ' checked' : '';
-      return '<label class="check"><input type="checkbox" name="' + name + '" value="' + v + '"' + on + '> ' + t(prefix + v) + '</label>';
+      return '<label class="check"><input type="checkbox" name="' + name + '" value="' + v + '"' + on + '> ' + label(v) + '</label>';
     }).join('');
+  }
+
+  // Вопросы второго шага зависят от сферы: список берём из Rules.questionsFor
+  function sphereQuestions(a) {
+    var q = Rules.questionsFor(a.sphere);
+    return '<fieldset data-field="show"><legend>' + t('form.show') + '</legend>' +
+        checkboxes('show', q.show, function (v) { return I18N.showLabel(a.sphere, v); }, a.show) +
+        otherCheck('showOther', a.showOther) + '</fieldset>' +
+      '<fieldset data-field="hazards"><legend>' + t('form.hazards') + '</legend>' +
+        checkboxes('hazards', q.hazards, function (v) { return t('hz.' + v); }, a.hazards) +
+        otherCheck('hazardOther', a.hazardOther) +
+        '<small>' + t('form.hazardsHint') + '</small></fieldset>';
+  }
+
+  // Даты кнопками: ближайшие подходящие дни и те, что уже выбраны
+  function dateChips(slot, selected) {
+    var today = localToday();
+    var all = Rules.upcomingDates(slot, today, slot === 'saturday' ? 6 : 10);
+    selected.forEach(function (d) { if (d > today && all.indexOf(d) === -1) all.push(d); });
+    return all.sort().map(function (d) {
+      return '<label class="chip"><input type="checkbox" name="dates" value="' + d + '"' + (selected.indexOf(d) !== -1 ? ' checked' : '') + '>' +
+        '<span>' + dayLabel(d) + '</span></label>';
+    }).join('');
+  }
+
+  // Фото с телефона весит несколько мегабайт. Уменьшаем его до 960 точек по длинной стороне:
+  // так оно помещается в память браузера. Заодно пропадают скрытые данные снимка (место съёмки).
+  function shrinkPhoto(file, done) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      var k = Math.min(1, 960 / Math.max(img.width, img.height));
+      var c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k));
+      c.height = Math.max(1, Math.round(img.height * k));
+      var ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; // у PNG бывает прозрачный фон
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      done(c.toDataURL('image/jpeg', 0.72));
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); done(''); };
+    img.src = url;
   }
 
   // Пункт «Другое»: галочка и поле, куда работодатель пишет свой вариант (поле видно, только когда галочка стоит)
@@ -131,17 +264,19 @@
         '<input name="' + name + '" maxlength="80" placeholder="' + t('form.otherPh') + '" value="' + esc(value) + '"></div>';
   }
 
-  // Анкета разбита на 4 шага: на телефоне так легче, чем один длинный список.
+  // Анкета разбита на 5 шагов: на телефоне так легче, чем один длинный список.
   // Ошибки показываем прямо под полем, к которому они относятся.
-  var STEP_FIELDS = { 1: ['org', 'bin', 'phone'], 2: ['sphere', 'show', 'hazards'], 3: ['slot', 'start', 'hours', 'group'], 4: ['mentor', 'salary'] };
+  var STEP_FIELDS = { 1: ['org', 'bin', 'phone'], 2: ['sphere', 'show', 'hazards'], 3: ['slot', 'dates', 'start', 'hours', 'group'], 4: ['mentor', 'salary'], 5: ['about', 'photo'] };
   var BLOCKER_FIELD = { noOrg: 'org', binInvalid: 'bin', phoneInvalid: 'phone', nothingToShow: 'show', noMentor: 'mentor' };
-  var STEPS = 4;
-  var createdCode = null; // код карточки, которую только что создали в анкете (тогда на карточке главная кнопка — «Отправить в школу»)
+  var STEPS = 5;
+  var savedId = null; // предприятие, которое только что сохранили: на его профиле объясняем, что поправили правила
 
-  function viewForm(code) {
-    renderHeader(t('form.title'));
-    // Если пришли «изменить ответы», подставляем старые
-    var a = (code && Rules.decodeCard(code)) || (!code && loadDraft()) || Rules.sanitize({ show: ['process'], mentor: true });
+  function viewForm(id, firstStep) {
+    var old = id ? Store.get(id) : null; // изменяем своё предприятие — подставляем старые ответы
+    if (id && !old) { viewNotFound(); return; }
+    renderHeader(t(old ? 'form.editTitle' : 'form.title'));
+    var a = old ? old.answers : loadDraft() || Rules.sanitize({ show: ['process'], mentor: true });
+    var photo = old ? old.photo : '';
 
     function options(values, current, label) {
       return values.map(function (v) {
@@ -169,13 +304,14 @@
           field(t('form.sphere'), '<select name="sphere">' + sphereOptions + '</select>', '', 'sphere') +
           '<div class="field other-input" data-field="sphereOther"' + (a.sphere === 'other' ? '' : ' hidden') + '>' +
             '<input name="sphereOther" maxlength="60" placeholder="' + t('form.sphereOtherPh') + '" value="' + esc(a.sphereOther) + '"></div>' +
-          '<fieldset data-field="show"><legend>' + t('form.show') + '</legend>' + checkboxes('show', Rules.SHOW, 'show.', a.show) +
-            otherCheck('showOther', a.showOther) + '</fieldset>' +
-          '<fieldset data-field="hazards"><legend>' + t('form.hazards') + '</legend>' + checkboxes('hazards', Rules.HAZARDS, 'hz.', a.hazards) +
-            otherCheck('hazardOther', a.hazardOther) +
-            '<small>' + t('form.hazardsHint') + '</small></fieldset>') +
+          '<div id="questions">' + sphereQuestions(a) + '</div>') +
         step(3,
           field(t('form.slot'), '<select name="slot">' + slotOptions + '</select>', '', 'slot') +
+          '<div class="field" data-field="dates"><span>' + t('form.dates') + '</span>' +
+            '<small class="above">' + t('form.datesHint') + '</small>' +
+            '<div id="date-chips" class="chips">' + dateChips(a.slot, openOf(a)) + '</div>' +
+            '<div class="add-date"><label><small>' + t('form.dateOther') + '</small><input id="new-date" type="date" min="' + localToday() + '"></label>' +
+            '<button class="btn small" type="button" id="add-date">' + t('form.dateAdd') + '</button></div></div>' +
           '<div class="row">' +
             field(t('form.start'), '<select name="start">' + startOptions + '</select>', '', 'start') +
             field(t('form.hours'), '<select name="hours">' + hourOptions + '</select>', '', 'hours') +
@@ -184,6 +320,10 @@
         step(4,
           '<div data-field="mentor"><label class="check strong"><input type="checkbox" name="mentor"' + (a.mentor ? ' checked' : '') + '> ' + t('form.mentor') + '</label></div>' +
           field(t('form.salary'), '<input name="salary" type="number" inputmode="numeric" min="0" step="10000" placeholder="' + t('form.salaryPh') + '" value="' + (a.salary || '') + '">', t('form.salaryHint'), 'salary')) +
+        step(5,
+          field(t('form.about'), '<textarea name="about" rows="4" maxlength="' + Rules.MAX_ABOUT + '" placeholder="' + t('form.aboutPh') + '">' + esc(a.about) + '</textarea>', t('form.aboutHint', { max: Rules.MAX_ABOUT }), 'about') +
+          '<div class="field" data-field="photo"><span>' + t('form.photo') + '</span><div id="photo-box"></div>' +
+            '<small>' + t('form.photoHint') + '</small></div>') +
       '</form>';
     dock.innerHTML =
       '<div class="bottombar">' +
@@ -195,6 +335,48 @@
     var f = document.getElementById('f');
     var current = 1;
 
+    // Ответы анкеты. Убранные даты («уже записались») показываем не здесь, а в профиле, поэтому сохраняем их как есть
+    function answers() {
+      var x = readForm(f);
+      x.busy = a.busy;
+      x.dates = x.dates.concat(a.busy);
+      return x;
+    }
+
+    function drawPhoto() {
+      var box = document.getElementById('photo-box');
+      box.innerHTML = (photo ? '<img class="photo-preview" src="' + esc(photo) + '" alt="">' : '') +
+        '<label class="btn file"><input id="photo-file" type="file" accept="image/*">' + t(photo ? 'form.photoChange' : 'form.photoAdd') + '</label>' +
+        (photo ? '<button class="btn" type="button" id="photo-remove">' + t('form.photoRemove') + '</button>' : '');
+      document.getElementById('photo-file').addEventListener('change', function (e) {
+        if (!e.target.files[0]) return;
+        shrinkPhoto(e.target.files[0], function (data) {
+          if (!document.body.contains(box)) return; // пока фото открывалось, человек ушёл с анкеты
+          if (!data) { showErrors([{ code: 'photoBad', field: 'photo' }]); return; }
+          clearErrors();
+          photo = data;
+          drawPhoto();
+        });
+      });
+      var remove = document.getElementById('photo-remove');
+      if (remove) remove.addEventListener('click', function () { photo = ''; clearErrors(); drawPhoto(); });
+    }
+    drawPhoto();
+
+    document.getElementById('add-date').addEventListener('click', function () {
+      var d = document.getElementById('new-date').value;
+      var slot = f.slot.value;
+      // sanitize сам отбросит дату, которая не подходит под выбранные дни
+      if (!d || d <= localToday() || !Rules.sanitize({ slot: slot, dates: [d] }).dates.length) {
+        showErrors([{ code: 'dateWrong', field: 'dates' }]);
+        return;
+      }
+      clearErrors();
+      document.getElementById('date-chips').innerHTML = dateChips(slot, readForm(f).dates.concat(d));
+      document.getElementById('new-date').value = '';
+      keepDraft();
+    });
+
     function show(n) {
       var dir = n > current ? 'fwd' : n < current ? 'back' : null;
       current = n;
@@ -204,7 +386,7 @@
       });
       document.getElementById('progress-bar').style.width = (n / STEPS * 100) + '%';
       document.getElementById('prev').hidden = n === 1;
-      document.getElementById('next').textContent = n === STEPS ? t('form.submit') : t('form.next');
+      document.getElementById('next').textContent = n === STEPS ? t(old ? 'form.save' : 'form.submit') : t('form.next');
       window.scrollTo(0, 0);
     }
 
@@ -213,6 +395,11 @@
       return Rules.evaluate(readForm(f)).blockers.filter(function (b) {
         return fields.indexOf(BLOCKER_FIELD[b.code]) !== -1;
       });
+    }
+
+    // Даты: нужна хотя бы одна
+    function noDates() {
+      return current === 3 && !answers().dates.length ? [{ code: 'noDates', field: 'dates' }] : [];
     }
 
     // Выбрали «Другое», но ничего не написали — просим дописать (иначе вариант молча потеряется)
@@ -241,7 +428,7 @@
         p.textContent = t('b.' + b.code);
         box.appendChild(p);
       });
-      var first = f.querySelector('.has-error input, .has-error select');
+      var first = f.querySelector('.has-error input, .has-error select, .has-error textarea');
       if (first) first.focus();
     }
 
@@ -251,6 +438,12 @@
       if (e.target.name === 'sphere') {
         box = f.querySelector('[data-field="sphereOther"]');
         box.hidden = e.target.value !== 'other';
+        // Другая сфера — другие вопросы. Отмеченное раньше сохраняем, если такой вопрос есть и здесь
+        document.getElementById('questions').innerHTML = sphereQuestions(Rules.sanitize(readForm(f)));
+      }
+      if (e.target.name === 'slot') {
+        var x = Rules.sanitize(readForm(f)); // даты, которые не подходят под новые дни, sanitize уберёт
+        document.getElementById('date-chips').innerHTML = dateChips(x.slot, x.dates);
       }
       var other = e.target.getAttribute && e.target.getAttribute('data-other');
       if (other) { box = f.querySelector('.other-input[data-field="' + other + '"]'); box.hidden = !e.target.checked; }
@@ -258,7 +451,7 @@
     });
 
     // Черновик: если телефон выгрузит страницу (ушли в WhatsApp посмотреть БИН), ответы не пропадут
-    function keepDraft() { saveDraft(Rules.encodeCard(Rules.sanitize(readForm(f)))); }
+    function keepDraft() { if (!old) saveDraft(Rules.encodeCard(readForm(f))); }
     f.addEventListener('change', keepDraft);
     f.addEventListener('input', function (e) {
       keepDraft();
@@ -274,10 +467,10 @@
 
     f.addEventListener('submit', function (e) {
       e.preventDefault();
-      var errs = errorsFor(STEP_FIELDS[current]).concat(emptyOthers());
+      var errs = errorsFor(STEP_FIELDS[current]).concat(noDates(), emptyOthers());
       if (errs.length) { showErrors(errs); return; }
       if (current < STEPS) { show(current + 1); return; }
-      var result = Rules.evaluate(readForm(f));
+      var result = Rules.evaluate(answers());
       if (result.status === 'blocked') {
         // На всякий случай: ошибка на прошлом шаге — возвращаемся к нему
         var bad = result.blockers[0];
@@ -286,16 +479,20 @@
         }
         return;
       }
-      createdCode = Rules.encodeCard(result.answers);
-      saveDraft('');
-      location.hash = '#/p/' + createdCode;
+      savedId = Store.save(id, result.answers, photo);
+      if (!savedId) { showErrors([{ code: 'saveFailed', field: 'photo' }]); return; }
+      if (!old) saveDraft('');
+      // replace, а не новый адрес: кнопка «назад» с профиля не должна возвращать в анкету
+      location.replace('#/my/' + savedId);
     });
 
-    show(1);
+    show(Math.max(1, Math.min(STEPS, parseInt(firstStep, 10) || 1)));
   }
 
+  function openOf(a) { return a.dates ? Rules.openDates(a, localToday()) : []; }
+
   // Черновик анкеты хранится только в sessionStorage — он стирается, когда вкладку закрывают
-  var DRAFT = 'proba-draft';
+  var DRAFT = 'synau-draft';
   function saveDraft(code) { try { if (code) sessionStorage.setItem(DRAFT, code); else sessionStorage.removeItem(DRAFT); } catch (e) {} }
   function loadDraft() { try { return Rules.decodeCard(sessionStorage.getItem(DRAFT) || ''); } catch (e) { return null; } }
 
@@ -339,6 +536,8 @@
       show: all('show'),
       hazards: all('hazards'),
       slot: f.slot.value,
+      dates: all('dates'),
+      about: f.about.value,
       start: f.start.value,
       hours: f.hours.value,
       group: f.group.value,
@@ -350,7 +549,7 @@
     };
   }
 
-  // ---------- Карточка пробы ----------
+  // ---------- Профиль предприятия ----------
 
   function listBox(kind, title, items) {
     if (!items.length) return '';
@@ -367,7 +566,7 @@
 
   // Панель действий карточки: значок и короткая подпись, как в приложениях телефона
   var TOOL = {
-    chat: '<path d="M4 19.5 5.3 16A8 8 0 1 1 8 18.7Z"/>',
+    eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Zm9.5 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/>',
     send: '<path d="M21 3 3 10.5l7 2.5 2.5 7L21 3Zm-11 10 5-5"/>',
     link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
     print: '<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/>',
@@ -388,15 +587,81 @@
     return t('n.' + n.code, n.params);
   }
 
+  // Профиль глазами школы: всё, что нужно, лежит в ссылке
   function viewCard(code) {
-    renderHeader(t('app.name'));
     var answers = Rules.decodeCard(code);
+    renderHeader(t('app.name'));
     if (!answers) { app.innerHTML = '<div class="box bad">' + t('card.bad') + '</div>'; return; }
+    drawProfile(answers, code, null);
+  }
 
+  function viewNotFound() {
+    renderHeader(t('my.title'));
+    app.innerHTML = '<div class="box bad">' + t('my.notFound') + '</div>';
+  }
+
+  // Список своих предприятий
+  function viewMyList() {
+    renderHeader(t('my.title'));
+    app.innerHTML =
+      '<div class="places">' + Store.list().map(function (b) {
+        return placeCard(b.answers, '#/my/' + b.id, b.photo, '');
+      }).join('') + '</div>' +
+      '<a class="btn primary" href="#/new">' + t('my.add') + '</a>' +
+      '<p class="muted">' + t('my.note') + '</p>';
+  }
+
+  // Профиль глазами владельца. В ссылку для школы кладём только свободные даты.
+  function viewMy(id) {
+    var b = Store.get(id);
+    if (!b) { viewNotFound(); return; }
+    renderHeader(t('my.title'));
+    var pub = Rules.sanitize(b.answers);
+    pub.dates = openOf(pub);
+    pub.busy = [];
+    drawProfile(b.answers, Rules.encodeCard(pub), b);
+  }
+
+  // Даты для владельца: у каждой кнопка «убрать» или «вернуть»
+  function ownerDates(a) {
+    var today = localToday();
+    var all = openOf(a).concat(a.busy.filter(function (d) { return d > today; })).sort();
+    return (openOf(a).length ? '' : '<p class="muted">' + t('dates.noneOwner') + '</p>') +
+      (all.length ? '<ul class="date-list">' + all.map(function (d) {
+        var busy = a.busy.indexOf(d) !== -1;
+        return '<li' + (busy ? ' class="is-busy"' : '') + '><span>' + dayLabel(d) + (busy ? '<small>' + t('dates.busy') + '</small>' : '') + '</span>' +
+          '<button type="button" class="btn small" data-date="' + d + '" data-busy="' + (busy ? '' : '1') + '">' + t(busy ? 'dates.back' : 'dates.take') + '</button></li>';
+      }).join('') + '</ul>' : '') +
+      '<p class="muted">' + t('dates.ownerHint') + '</p>';
+  }
+
+  // Даты для школы: нажал на дату — открылась запись класса с этой датой
+  function schoolDates(a) {
+    var open = Rules.openDates(a, localToday());
+    if (!open.length) return '<p class="muted">' + t(!a.dates && a.slot === 'holidays' ? 'dates.holidays' : 'dates.none') + '</p>';
+    return '<div class="chips">' + open.map(function (d) {
+      return '<button type="button" class="chip" data-pick="' + d + '">' + dayLabel(d) + '</button>';
+    }).join('') + '</div><p class="muted no-print">' + t('dates.pick') + '</p>';
+  }
+
+  function contactsBlock(a) {
+    var phone = Rules.normalizePhone(a.phone);
+    if (a.demo || !phone) return '<p class="muted">' + t('contacts.demo') + '</p>';
+    var pretty = '+7 ' + phone.slice(1, 4) + ' ' + phone.slice(4, 7) + ' ' + phone.slice(7, 9) + ' ' + phone.slice(9);
+    return '<div class="list">' +
+      '<a class="row-link" href="tel:+' + phone + '"><span><strong>' + pretty + '</strong><small>' + t('contacts.call') + '</small></span>' + CHEVRON + '</a>' +
+      '<a class="row-link no-print" target="_blank" rel="noopener" href="https://wa.me/' + phone + '"><span><strong>WhatsApp</strong><small>' + t('contacts.wa') + '</small></span>' + CHEVRON + '</a>' +
+    '</div>';
+  }
+
+  // Один и тот же профиль для школы и для владельца.
+  // code — что уйдёт в ссылке; business — запись из Store, если это владелец, иначе null.
+  function drawProfile(answers, code, business) {
     var r = Rules.evaluate(answers);
     var a = r.answers;
     var sp = I18N.sphere(a.sphere);
     var formatName = t('format.' + r.format);
+    var photo = business ? business.photo : '';
 
     // Программа — лента времени: время слева, точка на линии, что происходит и сколько минут
     var program = r.program.map(function (b) {
@@ -413,19 +678,20 @@
     var url = cardUrl(code);
     var shareText = t('share.msg', { format: formatName, org: a.org, url: url });
     var waShare = 'https://wa.me/?text=' + encodeURIComponent(shareText);
-    var employer = code === createdCode;
+    var copyTool = tool('button', 'type="button" id="copy"', TOOL.link, t('card.copyShort'));
+    var printTool = tool('button', 'type="button" id="print"', TOOL.print, t('card.printShort'));
     var actions = !ready ? '' :
-      '<div class="tools no-print' + (employer ? ' four' : '') + '">' +
-        (employer ? '' : tool('a', 'target="_blank" rel="noopener" href="' + waShare + '"', TOOL.chat, 'WhatsApp')) +
-        tool('a', 'target="_blank" rel="noopener" href="https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(shareText) + '"', TOOL.send, 'Telegram') +
-        tool('button', 'type="button" id="copy"', TOOL.link, t('card.copyShort')) +
-        tool('button', 'type="button" id="print"', TOOL.print, t('card.printShort')) +
-        tool('a', 'href="#/new/' + code + '"', TOOL.edit, t('card.editShort')) +
+      '<div class="tools no-print">' + (business
+        ? tool('a', 'target="_blank" rel="noopener" href="https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(shareText) + '"', TOOL.send, 'Telegram') +
+          copyTool + printTool +
+          tool('a', 'href="#/p/' + code + '"', TOOL.eye, t('my.view')) +
+          tool('a', 'href="#/new/' + business.id + '"', TOOL.edit, t('card.editShort'))
+        : copyTool + printTool) +
       '</div>';
 
     // Главная кнопка внизу экрана (в зоне большого пальца):
-    // работодатель, только что создавший пробу, — отправляет её в школу; учитель — записывает класс.
-    var bar = !ready ? '' : '<div class="bottombar no-print">' + (employer
+    // владелец отправляет ссылку в школу, учитель записывает класс.
+    var bar = !ready ? '' : '<div class="bottombar no-print">' + (business
       ? '<a class="btn primary" target="_blank" rel="noopener" href="' + waShare + '">' + t('card.share') + '</a>'
       : '<button class="btn primary" type="button" id="to-signup">' + t('card.toSignup') + '</button>') + '</div>';
 
@@ -434,13 +700,17 @@
       return '<div' + (wide ? ' class="wide"' : '') + '><dt>' + label + '</dt><dd>' + value +
         (sub ? '<small>' + sub + '</small>' : '') + '</dd></div>';
     }
+    function section(title, body) { return '<h2 class="sec">' + title + '</h2>' + body; }
+    var fresh = business && savedId === business.id;
 
-    var html =
+    app.innerHTML =
       (a.demo ? '<div class="demo">' + t('card.demo') + '</div>' : '') +
-      (r.status === 'blocked' ? '<p class="status blocked">' + t('status.blocked') + '</p>' : '') +
-      '<section class="hero">' +
-        '<p class="overline">' + esc(a.sphereOther || sp.name) + '</p>' +
+      (!ready ? '<p class="status blocked">' + t('status.blocked') + '</p>' : '') +
+      '<section class="hero">' + cover(a, photo) +
+        '<p class="overline">' + sphereName(a) + '</p>' +
         '<h1>' + esc(a.org) + '</h1>' +
+        (a.about ? '<p class="about">' + esc(a.about) + '</p>' : '') +
+        (business && (!photo || !a.about) ? '<a class="btn small no-print" href="#/new/' + business.id + '/5">' + t('my.photo') + '</a>' : '') +
         '<div class="format"><strong>' + formatName + '</strong><span>' + t('format.desc.' + r.format) + '</span>' +
           (a.showOther ? '<span class="also">' + t('card.alsoShow', { text: esc(a.showOther) }) + '</span>' : '') + '</div>' +
         '<dl class="facts">' +
@@ -449,29 +719,35 @@
           (a.salary ? fact(t('card.lblSalary'), a.salary.toLocaleString('ru-RU') + ' ₸', '', true) : '') +
         '</dl>' +
       '</section>' +
-      (employer && ready ? '<p class="next-step no-print">' + t('card.nextStep') + '</p>' : '') +
+      (fresh ? '<p class="next-step no-print">' + t('card.nextStep') + '</p>' : '') +
       listBox('bad', t('card.blockers'), r.blockers.map(function (b) { return t('b.' + b.code); })) +
       // «Что мы поправили» — объяснение для работодателя; учителю итог уже виден в фактах и чек-листе
-      (employer ? listBox('info', t('card.notices'), r.notices.map(noticeText)) : '') +
+      (fresh ? listBox('info', t('card.notices'), r.notices.map(noticeText)) : '') +
       actions +
-      '<h2 class="sec">' + t('card.program') + '</h2>' +
-      '<ol class="timeline">' + program + '</ol>' +
+      (ready ? section(t('dates.title'), business ? ownerDates(a) : schoolDates(a)) : '') +
+      section(t('contacts.title'), contactsBlock(a)) +
+      section(t('card.program'), '<ol class="timeline">' + program + '</ol>') +
       '<div class="folds">' +
         fold(t('card.checklist'), r.checklist.length, '<ul class="ticks">' + r.checklist.map(function (c) { return '<li>' + t('c.' + c, { text: esc(a.hazardOther) }) + '</li>'; }).join('') + '</ul>') +
         fold(t('card.roles'), sp.roles.length, '<ul class="ticks plain">' + sp.roles.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>') +
       '</div>' +
-      (!a.demo && a.bin ? '<p class="muted bin">' + t('card.bin', { bin: esc(a.bin) }) + '</p>' : '');
+      (!a.demo && a.bin ? '<p class="muted bin">' + t('card.bin', { bin: esc(a.bin) }) + '</p>' : '') +
+      (business ? '<p class="muted no-print">' + t('my.note') + '</p>' +
+        '<button class="btn danger no-print" type="button" id="delete">' + t('my.delete') + '</button>' : '');
 
-    app.innerHTML = html;
     // Шторка с записью класса живёт в #dock рядом с нижней кнопкой и исчезает вместе с ней при смене экрана
-    dock.innerHTML = bar + (ready && !employer ? signupForm(a, r) : '');
+    dock.innerHTML = bar + (ready && !business ? signupForm(a, r) : '');
     if (bar) document.body.classList.add('has-bar');
 
+    if (business) bindOwner(business);
     var toSignup = document.getElementById('to-signup');
-    if (toSignup) toSignup.addEventListener('click', openSheet);
+    if (toSignup) toSignup.addEventListener('click', function () { openSheet(''); });
+    [].forEach.call(app.querySelectorAll('[data-pick]'), function (b) {
+      b.addEventListener('click', function () { openSheet(b.getAttribute('data-pick')); });
+    });
 
     var copy = document.getElementById('copy');
-    if (copy) copy.addEventListener('click', function () { copyText(cardUrl(code), copy); });
+    if (copy) copy.addEventListener('click', function () { copyText(url, copy); });
     var print = document.getElementById('print');
     if (print) print.addEventListener('click', function () {
       openFolds();
@@ -483,13 +759,35 @@
     if (sf) sf.addEventListener('submit', function (e) { e.preventDefault(); sendSignup(e.target, a, r, formatName); });
   }
 
+  // Кнопки владельца: убрать или вернуть дату, удалить предприятие
+  function bindOwner(business) {
+    [].forEach.call(app.querySelectorAll('[data-date]'), function (b) {
+      b.addEventListener('click', function () {
+        var date = b.getAttribute('data-date');
+        if (!Store.setBusy(business.id, date, !!b.getAttribute('data-busy'))) { window.alert(t('b.saveFailed')); return; }
+        // Перерисовываем профиль целиком: вместе с датами меняется и ссылка для школы
+        document.body.classList.add('no-anim');
+        viewMy(business.id);
+        var same = app.querySelector('[data-date="' + date + '"]');
+        if (same) same.focus({ preventScroll: true });
+      });
+    });
+    document.getElementById('delete').addEventListener('click', function () {
+      if (!window.confirm(t('my.deleteAsk', { org: business.answers.org }))) return;
+      Store.remove(business.id);
+      location.replace('#/');
+    });
+  }
+
   // ---------- Шторка (нижнее модальное окно) ----------
   // <dialog> — встроенное окно браузера: само затемняет фон и не пускает фокус на страницу под ним.
   // Кнопка «назад» телефона должна закрывать шторку, а не уводить с карточки,
   // поэтому при открытии добавляем запись в историю, а «назад» её снимает.
-  function openSheet() {
+  // date — дата, на которую нажали в профиле ('' — ещё не выбрана).
+  function openSheet(date) {
     var d = document.getElementById('sheet');
     if (!d) return;
+    if (date) document.getElementById('signup').date.value = date;
     if (d.showModal) d.showModal(); else d.setAttribute('open', '');
     history.pushState({ sheet: true }, '');
   }
@@ -528,8 +826,9 @@
     var today = localToday();
     var disabled = a.demo ? ' disabled' : '';
     var start = Math.min(5, r.group);
-    // Будни и субботы — готовый список ближайших подходящих дат; каникулы — обычный календарь
-    var dates = Rules.upcomingDates(a.slot, today, a.slot === 'saturday' ? 6 : 10);
+    // Список свободных дат предприятия. Календарь — только если это каникулы и даты не названы
+    var dates = Rules.openDates(a, today);
+    var calendar = !a.dates && a.slot === 'holidays';
     return '<dialog id="sheet" class="sheet no-print" aria-labelledby="sheet-title"><form id="signup" novalidate>' +
       '<div class="sheet-head"><h2 id="sheet-title">' + t('signup.title') + '</h2>' +
         '<button class="icon-btn" type="button" data-close aria-label="' + t('signup.close') + '">' +
@@ -539,7 +838,7 @@
           field(t('signup.class'), '<select name="cls">' + Rules.SIGNUP_CLASSES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select>') +
           field(t('signup.count', { max: r.group }), stepper('count', start, 3, r.group)) +
         '</div>' +
-        field(t('signup.date'), dates.length
+        field(t('signup.date'), !calendar
           ? '<select name="date"><option value="">' + t('signup.dateLater') + '</option>' +
               dates.map(function (d) { return '<option value="' + d + '">' + dayLabel(d) + '</option>'; }).join('') + '</select>'
           : '<input name="date" type="date" min="' + today + '">') +
@@ -585,36 +884,6 @@
     }
   }
 
-  // ---------- Каталог ----------
-
-  var catalogCache = null;
-
-  function viewCatalog() {
-    renderHeader(t('catalog.title'));
-    app.innerHTML = '<p class="lead page-lead">' + t('catalog.lead') + '</p><div id="list" class="list">…</div>';
-    var p = catalogCache ? Promise.resolve(catalogCache) : fetch('data/probas.json').then(function (res) {
-      if (!res.ok) throw new Error(res.status);
-      return res.json();
-    });
-    p.then(function (items) {
-      catalogCache = items;
-      var list = document.getElementById('list');
-      if (!list) return; // пользователь уже ушёл с экрана
-      list.innerHTML = items.map(function (raw) {
-        var r = Rules.evaluate(raw);
-        var a = r.answers;
-        return '<a class="row-link" href="#/p/' + Rules.encodeCard(a) + '"><span>' +
-          '<strong>' + esc(a.org) + '</strong>' +
-          '<small>' + esc(I18N.sphere(a.sphere).name) + ' · ' + t('format.' + r.format) + '</small>' +
-          '<small>' + t('slot.' + a.slot) + ', ' + hh(r.start) + '–' + hh(r.end) + '</small>' +
-        '</span>' + CHEVRON + '</a>';
-      }).join('');
-    }).catch(function () {
-      var list = document.getElementById('list');
-      if (list) list.innerHTML = '<div class="box bad">' + t('catalog.error') + '</div>';
-    });
-  }
-
   // ---------- Безопасность ----------
 
   function viewSafety() {
@@ -656,12 +925,15 @@
     var parts = h.split('/');
     var intro = !I18N.hasChosen() && parts[0] === '';
     // Класс экрана на body: заодно убирает has-bar с прошлого экрана; page-… нужен для раскладки на компьютере
-    document.body.className = intro ? 'is-intro' : 'page-' + (parts[0] || 'home');
+    // Профиль владельца выглядит как профиль для школы, поэтому класс у них один
+    var page = parts[0] === 'my' ? (parts[1] ? 'p' : 'my') : /^(new|p|safety)$/.test(parts[0]) ? parts[0] : 'home';
+    document.body.className = intro ? 'is-intro' : 'page-' + page;
     if (intro) renderHeader();
     if (intro) viewLang();
-    else if (parts[0] === 'new') viewForm(parts[1]);
+    else if (parts[0] === 'new') viewForm(parts[1], parts[2]);
+    else if (parts[0] === 'my' && parts[1]) viewMy(parts[1]);
+    else if (parts[0] === 'my') viewMyList();
     else if (parts[0] === 'p' && parts[1]) viewCard(parts[1]);
-    else if (parts[0] === 'catalog') viewCatalog();
     else if (parts[0] === 'safety') viewSafety();
     else viewHome();
     animate(app, dir);

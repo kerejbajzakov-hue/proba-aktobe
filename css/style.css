@@ -1,5 +1,5 @@
 /*
- * Оформление «Проба · Сынақ».
+ * Оформление SYNAU.
  * Принцип: выглядеть как обычное приложение на телефоне, а не как рекламный сайт.
  * Белые блоки на светло-сером фоне, один фирменный цвет для главных кнопок,
  * списки со стрелками (как в настройках телефона), главная кнопка экрана — внизу, под большим пальцем.
@@ -44,7 +44,12 @@ header { background: var(--surface); border-bottom: 1px solid var(--line); posit
 .bar { display: flex; align-items: center; gap: 4px; height: 56px; }
 .brand { flex: 1; min-width: 0; font-weight: 700; font-size: 17px; color: var(--ink); text-decoration: none;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.brand.is-home { color: var(--brand); }
+.brand.is-home { color: var(--brand); letter-spacing: .02em; }
+.biz { flex: none; padding: 8px 14px; border-radius: 10px; background: var(--brand); color: #fff; font-weight: 600; font-size: 15px; text-decoration: none; }
+.biz:active { background: var(--brand-press); }
+/* На телефоне кнопка «Предприятиям» видна на главной: на других экранах место нужно заголовку */
+@media (max-width: 899px) { body:not(.page-home) .biz { display: none; } }
+@media (max-width: 479px) { .brand .city { display: none; } }
 .icon-btn { width: 44px; height: 44px; margin-left: -10px; display: grid; place-items: center; border: 0; background: none;
   color: var(--ink); border-radius: 50%; cursor: pointer; }
 .icon-btn[hidden] { display: none; }
@@ -75,8 +80,6 @@ a { color: var(--brand); }
 .row-link strong { display: block; font-weight: 600; }
 .row-link small { display: block; color: var(--muted); font-size: 14px; line-height: 1.4; margin-top: 2px; }
 .chev { width: 20px; height: 20px; flex: none; color: #9aa0a6; }
-
-/* ---------- Главная ---------- */
 
 /* ---------- Выбор языка (первый запуск) ---------- */
 body.is-intro header { display: none; }
@@ -119,11 +122,12 @@ body.is-intro header { display: none; }
 .field label { display: block; }
 .field span { display: block; font-weight: 600; margin-bottom: 6px; }
 .field small, fieldset small { display: block; color: var(--muted); margin-top: 6px; font-size: 14px; }
-input, select {
+input, select, textarea {
   width: 100%; min-height: 48px; padding: 11px 14px; font: inherit; border: 1px solid #c9c9c5;
   border-radius: 10px; background: var(--surface); color: var(--ink);
 }
-input:focus, select:focus { outline: 2px solid var(--brand); outline-offset: 0; border-color: var(--brand); }
+textarea { display: block; resize: vertical; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; border-color: var(--brand); }
 fieldset { border: 1px solid var(--line); border-radius: var(--radius); margin: 18px 0; padding: 6px 16px 12px; background: var(--surface); }
 legend { font-weight: 600; padding: 0 6px; margin-left: -6px; }
 .check { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; cursor: pointer; }
@@ -133,7 +137,7 @@ fieldset .check + .check { border-top: 1px solid var(--line); }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 
 /* Ошибка у конкретного поля */
-.has-error input, .has-error select { border-color: var(--error); border-width: 2px; }
+.has-error input, .has-error select, .has-error textarea { border-color: var(--error); border-width: 2px; }
 .has-error .check.strong, fieldset.has-error { border-color: var(--error); }
 .err { color: var(--error); font-weight: 600; font-size: 14px; margin: 6px 0 0; }
 
@@ -204,8 +208,8 @@ fieldset .check + .check { border-top: 1px solid var(--line); }
 .chev { transition: transform .15s; }
 
 /* Поля и галочки */
-input, select { transition: border-color .15s, box-shadow .15s; }
-input:focus, select:focus { box-shadow: 0 0 0 4px var(--brand-soft); }
+input, select, textarea { transition: border-color .15s, box-shadow .15s; }
+input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 4px var(--brand-soft); }
 .check input:checked { animation: pop .2s var(--ease); }
 
 /* Ошибка: поле коротко «качает головой», текст ошибки появляется плавно */
@@ -221,22 +225,35 @@ input:focus, select:focus { box-shadow: 0 0 0 4px var(--brand-soft); }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* ---------- Главная: две большие кнопки ролей ---------- */
-.home-title { font-size: 28px; line-height: 1.15; margin: 28px 0 10px; letter-spacing: -.01em; }
-.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 28px; }
-.tile {
-  display: flex; flex-direction: column; gap: 4px; min-height: 150px; padding: 16px;
-  border-radius: 18px; background: var(--surface); border: 1px solid var(--line);
-  color: var(--ink); text-decoration: none; transition: transform .12s;
-  animation: rise .35s var(--ease) both;
-}
-.tile + .tile { animation-delay: .06s; }
-.tile:active { transform: scale(.97); }
-.tile svg { width: 30px; height: 30px; color: var(--brand); margin-bottom: auto; }
-.tile strong { font-size: 17px; line-height: 1.25; }
-.tile small { color: var(--muted); font-size: 14px; }
-.tile.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
-.tile.primary svg, .tile.primary small { color: rgba(255, 255, 255, .85); }
+/* ---------- Главная: выбор предприятия ---------- */
+.home-title { font-size: 28px; line-height: 1.15; margin: 24px 0 8px; letter-spacing: -.01em; }
+
+/* Кнопки-фишки: фильтр по сфере и даты */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.chips.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 14px -16px; padding: 2px 16px; scrollbar-width: none; }
+.chips.scroll::-webkit-scrollbar { display: none; }
+.chip { flex: none; position: relative; font: inherit; font-size: 15px; font-weight: 500; white-space: nowrap; color: var(--ink); cursor: pointer; }
+button.chip, .chip > span { display: block; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); line-height: 22px; }
+.chip[aria-pressed="true"], .chip input:checked + span { background: var(--brand); border-color: var(--brand); color: #fff; }
+.chip input { position: absolute; opacity: 0; width: 100%; height: 100%; min-height: 0; margin: 0; cursor: pointer; }
+.chip input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* Предприятие в списке: обложка слева, текст справа */
+.places { display: grid; gap: 12px; margin: 14px 0; }
+.place { position: relative; display: flex; align-items: center; gap: 14px; padding: 12px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius); color: var(--ink); text-decoration: none; transition: transform .12s, border-color .15s; animation: rise .32s var(--ease) both; }
+.place:active { transform: scale(.98); }
+.cover { display: grid; place-items: center; flex: none; overflow: hidden; background: var(--brand-soft); color: var(--brand); }
+.cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cover svg { width: 36px; height: 36px; }
+.cover svg path { stroke-width: 1.5; }
+.place .cover { width: 92px; height: 92px; border-radius: 10px; }
+.place-text { flex: 1; min-width: 0; }
+.place strong { display: block; font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }
+.place small { display: block; color: var(--muted); font-size: 14px; line-height: 1.4; margin-top: 2px; }
+.place .when { color: var(--ink); }
+.tag { position: absolute; left: 18px; top: 18px; padding: 1px 7px; border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; font-style: normal; }
+
 .note-link { display: flex; align-items: center; gap: 10px; margin-top: 20px; padding: 12px 4px;
   color: var(--muted); font-size: 14px; text-decoration: none; }
 .note-link > svg:first-child { width: 20px; height: 20px; color: var(--brand); flex: none; }
@@ -263,7 +280,7 @@ input:focus, select:focus { box-shadow: 0 0 0 4px var(--brand-soft); }
 
 
 /* Панель действий карточки: значок + подпись, без рамок и «таблеток» */
-.tools { display: grid; grid-template-columns: repeat(5, 1fr); margin: 16px 0 0; background: var(--surface);
+.tools { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 16px 0 0; background: var(--surface);
   border: 1px solid var(--line); border-radius: var(--radius); }
 .tool { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 2px 10px; border: 0; background: none;
   color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; text-decoration: none; cursor: pointer; text-align: center; }
@@ -305,7 +322,6 @@ input:focus, select:focus { box-shadow: 0 0 0 4px var(--brand-soft); }
 .step-btn:active { background: var(--bg); }
 .btn[hidden] { display: none; }
 .bottombar .btn[hidden] + .btn { flex: 1; }
-.tools.four { grid-template-columns: repeat(4, 1fr); }
 .next-step { margin: 4px 0 14px; padding: 12px 14px; background: var(--surface); border-left: 3px solid var(--brand); border-radius: 8px; font-size: 15px; }
 .sent { margin: 12px 0 0; padding: 12px 14px; border-radius: 10px; background: #e7f4ef; color: #0b5d52; font-weight: 600; font-size: 15px; }
 
@@ -354,29 +370,22 @@ input:focus, select:focus { box-shadow: 0 0 0 4px var(--brand-soft); }
   h1 { font-size: 30px; margin-top: 32px; }
   main { padding-bottom: 48px; }
   #app > * { max-width: var(--col); }
-  .page-catalog #app > * { max-width: none; }
 
-  /* Главная: слева заголовок, справа две плитки ролей */
-  .page-home #app { display: grid; grid-template-columns: 1fr 1fr; column-gap: 56px; align-content: center; min-height: calc(100vh - 65px); padding-bottom: 64px; }
-  .page-home #app > * { max-width: none; grid-column: 1; }
-  .page-home .home-title { align-self: end; }
-  .page-home .note-link { align-self: start; }
-  .page-home #app > .tiles { grid-column: 2; grid-row: 1 / span 3; align-self: center; margin: 0; }
-  .home-title { font-size: 44px; margin-top: 0; }
-  .page-home .lead { font-size: 20px; }
-  .tiles { gap: 16px; margin-top: 36px; }
-  .tile { min-height: 200px; padding: 24px; }
-  .tile:hover { border-color: var(--brand); }
-  .tile.primary:hover { background: var(--brand-press); }
-  .tile strong { font-size: 20px; }
-  .tile small { font-size: 15px; }
-
-  /* Каталог — две колонки карточек */
-  .page-catalog .page-lead { margin-top: 28px; }
-  .page-catalog .list { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: none; border: 0; border-radius: 0; overflow: visible; }
-  .page-catalog .list > .row-link { background: var(--surface); border: 1px solid var(--line) !important; border-radius: var(--radius); padding: 18px 20px; }
-  .row-link:hover { background: #fafaf8; }
-  .page-catalog .list > .row-link:hover { border-color: var(--brand) !important; }
+  /* Главная и «Мои предприятия»: карточки сеткой, обложка сверху */
+  .page-home #app > * { max-width: none; }
+  .home-title { font-size: 38px; margin-top: 40px; }
+  .page-home .lead { font-size: 18px; }
+  .chips.scroll { margin: 20px 0; padding: 2px 0; flex-wrap: wrap; }
+  .places { grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .page-my #app > .places { max-width: none; }
+  .page-my #app > .btn { width: auto; display: inline-block; }
+  .place { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; }
+  .place .cover { width: 100%; height: 150px; border-radius: 0; }
+  .place .cover svg { width: 52px; height: 52px; }
+  .place-text { padding: 14px 16px 16px; }
+  .place:hover { border-color: var(--brand); }
+  .tag { left: 12px; top: 12px; }
+  .chip:hover { border-color: var(--brand); }
 
   /* Анкета и страница о безопасности — колонка по центру; нижние кнопки — по её ширине */
   .page-new main, .page-safety main { max-width: calc(var(--col) + 64px); }
@@ -404,8 +413,9 @@ input:focus, select:focus { box-shadow: 0 0 0 4px var(--brand-soft); }
   .sheet-body { padding: 0 24px; }
   .sheet-foot { padding: 8px 24px 24px; }
 
-  .btn, .row-link, .tile, .tool, .lang, .icon-btn { cursor: pointer; }
-  .btn.primary:hover { background: var(--brand-press); }
+  .btn, .row-link, .tool, .lang, .icon-btn { cursor: pointer; }
+  .btn.primary:hover, .biz:hover { background: var(--brand-press); }
+  .biz { margin-left: 8px; }
   .lang:hover, .icon-btn:hover { opacity: .75; }
 }
 @keyframes pop-in { from { opacity: 0; transform: scale(.96); } }
@@ -416,3 +426,33 @@ input:focus, select:focus { box-shadow: 0 0 0 4px var(--brand-soft); }
 .other-input[hidden] { display: none; }
 .other-input .err { margin-top: 6px; }
 .format .also { margin-top: 6px; color: var(--ink); font-weight: 500; }
+
+/* ---------- Профиль предприятия: обложка, описание, даты ---------- */
+.hero .cover { height: 170px; margin: -20px -18px 16px; border-radius: 19px 19px 0 0; }
+.hero .cover svg { width: 60px; height: 60px; }
+.about { margin: -4px 0 14px; white-space: pre-line; overflow-wrap: anywhere; }
+.btn.small { display: inline-block; width: auto; min-height: 44px; margin: 0; padding: 9px 14px; font-size: 15px; color: var(--brand); }
+.hero .btn.small { margin-bottom: 14px; }
+.btn.danger { color: var(--error); }
+.date-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.date-list li { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; min-height: 60px; }
+.date-list li + li { border-top: 1px solid var(--line); }
+.date-list span { flex: 1; min-width: 0; font-weight: 600; }
+.date-list small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+.date-list .is-busy span { color: var(--muted); font-weight: 500; }
+/* После «убрать дату» профиль перерисовывается на месте — без повторных анимаций */
+.no-anim * { animation: none !important; }
+
+/* Анкета: даты и фото */
+.field small.above { margin: 0 0 8px; }
+.add-date { display: flex; align-items: flex-end; gap: 8px; max-width: 400px; }
+.add-date label { flex: 1; min-width: 0; }
+.field .add-date small { margin: 8px 0 6px; }
+#add-date { flex: none; min-height: 48px; }
+.has-error .chip > span { border-color: var(--error); }
+.photo-preview { display: block; width: 100%; height: 190px; object-fit: cover; border-radius: var(--radius); }
+.btn.file { position: relative; overflow: hidden; }
+.btn.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.btn.file:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media print { .hero .cover { display: none; } .chip { border-color: #bbb; } }
+@media (min-width: 900px) { .hero .cover { height: 240px; margin: -28px -28px 20px; } }

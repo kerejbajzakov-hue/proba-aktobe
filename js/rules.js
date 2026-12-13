@@ -23,11 +23,33 @@
   var LATEST_END = 18;      // закончить не позже 18:00
   var MIN_GROUP = 3;        // никаких встреч один на один
   var MAX_SESSION = 10;     // больше 10 человек одному наставнику не уследить
+  var MAX_ABOUT = 300;      // длина описания: оно едет в ссылке, а длинные ссылки рвутся в мессенджерах
+  var MAX_DATES = 20;
 
   var SPHERES = ['med', 'auto', 'it', 'food', 'factory', 'trade', 'build', 'edu', 'agro', 'finance', 'other'];
   var SHOW = ['process', 'clients', 'equipment', 'numbers', 'task'];
-  var HAZARDS = ['machines', 'chemicals', 'height', 'patients'];
-  var HIGH_HAZARDS = ['machines', 'chemicals', 'height'];
+  var HAZARDS = ['machines', 'chemicals', 'height', 'transport', 'patients', 'data', 'hot', 'sharp', 'animals'];
+  // Серьёзные риски: при них школьники только наблюдают, учебной задачи нет
+  var HIGH_HAZARDS = ['machines', 'chemicals', 'height', 'transport'];
+
+  // Вопросы анкеты под каждую сферу: что можно показать и какие риски там бывают.
+  // В кофейне нет высоты и пациентов, в IT-студии нет станков — лишнего не спрашиваем.
+  // Если чего-то не хватает, работодатель пишет свой вариант в «Другое».
+  var SPHERE_QUESTIONS = {
+    med:     { show: ['process', 'clients', 'equipment', 'numbers', 'task'], hazards: ['patients', 'chemicals'] },
+    auto:    { show: ['process', 'clients', 'equipment', 'numbers', 'task'], hazards: ['machines', 'chemicals', 'transport'] },
+    it:      { show: ['process', 'numbers', 'task'],                         hazards: ['data'] },
+    food:    { show: ['process', 'equipment', 'numbers', 'task'],            hazards: ['hot', 'sharp'] },
+    factory: { show: ['process', 'equipment', 'numbers', 'task'],            hazards: ['machines', 'chemicals', 'height', 'transport'] },
+    trade:   { show: ['process', 'clients', 'numbers', 'task'],              hazards: ['transport'] },
+    build:   { show: ['process', 'equipment', 'numbers', 'task'],            hazards: ['height', 'machines', 'transport'] },
+    edu:     { show: ['process', 'clients', 'numbers', 'task'],              hazards: ['data'] },
+    agro:    { show: ['process', 'equipment', 'numbers', 'task'],            hazards: ['machines', 'chemicals', 'animals'] },
+    finance: { show: ['process', 'clients', 'numbers', 'task'],              hazards: ['data'] },
+    other:   { show: SHOW, hazards: HAZARDS }
+  };
+
+  function questionsFor(sphere) { return SPHERE_QUESTIONS[sphere] || SPHERE_QUESTIONS.other; }
   var SLOTS = ['weekday', 'saturday', 'holidays'];
 
   // ---------- Проверки ----------
@@ -85,13 +107,23 @@
     return typeof v === 'string' ? v.trim().slice(0, max) : '';
   }
 
+  // Даты 'ГГГГ-ММ-ДД': только настоящие, подходящие под выбранные дни, без повторов, по порядку
+  function cleanDates(list, slot) {
+    return list.filter(function (d, i) {
+      var date = typeof d === 'string' && parseDate(d);
+      return date && fitsSlot(date, slot) && list.indexOf(d) === i;
+    }).sort().slice(0, MAX_DATES);
+  }
+
   function sanitize(a) {
     a = a || {};
     var sphere = SPHERES.indexOf(a.sphere) !== -1 ? a.sphere : 'other';
+    var slot = SLOTS.indexOf(a.slot) !== -1 ? a.slot : 'saturday';
     return {
       org: cleanText(a.org, 80),
       bin: cleanText(a.bin, 12),
       phone: cleanText(a.phone, 20),
+      about: cleanText(a.about, MAX_ABOUT),
       sphere: sphere,
       // «Другое»: работодатель пишет свой вариант, если ничего из списка не подошло
       sphereOther: sphere === 'other' ? cleanText(a.sphereOther, 60) : '',
@@ -102,7 +134,11 @@
       hours: clampInt(a.hours, 1, 8, 2),
       group: clampInt(a.group, 1, 40, 5),
       start: clampInt(a.start, 0, 23, 15),
-      slot: SLOTS.indexOf(a.slot) !== -1 ? a.slot : 'saturday',
+      slot: slot,
+      // dates — даты, которые назвал работодатель; null — не называл (тогда предлагаем ближайшие подходящие дни)
+      dates: Array.isArray(a.dates) ? cleanDates(a.dates, slot) : null,
+      // busy — даты, которые работодатель убрал, потому что на них уже записались
+      busy: Array.isArray(a.busy) ? cleanDates(a.busy, slot) : [],
       mentor: a.mentor === true,
       salary: clampInt(a.salary, 0, 5000000, 0),
       demo: a.demo === true
@@ -166,8 +202,9 @@
     if (wantsTask && format !== 'task') {
       notices.push({ code: 'taskReplaced', params: { reason: highHazard ? 'hazard' : 'time' } });
     }
-    if (highHazard && a.show.indexOf('equipment') !== -1) notices.push({ code: 'equipmentObserve' });
-    if (a.hazards.indexOf('patients') !== -1 && a.show.indexOf('clients') !== -1) notices.push({ code: 'clientsLimited' });
+    function risk(h) { return a.hazards.indexOf(h) !== -1; }
+    if ((highHazard || risk('hot') || risk('sharp')) && a.show.indexOf('equipment') !== -1) notices.push({ code: 'equipmentObserve' });
+    if ((risk('patients') || risk('data')) && a.show.indexOf('clients') !== -1) notices.push({ code: 'clientsLimited' });
 
     // 6. Программа и чек-лист
     var program = buildProgram(format, hours, start, highHazard);
@@ -227,10 +264,8 @@
 
   function buildChecklist(a, highHazard, sessions) {
     var list = ['teacher', 'mentor', 'briefing', 'consent', 'groupOnly', 'noContacts', 'complaint'];
-    if (a.hazards.indexOf('machines') !== -1) list.push('machines');
-    if (a.hazards.indexOf('chemicals') !== -1) list.push('chemicals');
-    if (a.hazards.indexOf('height') !== -1) list.push('height');
-    if (a.hazards.indexOf('patients') !== -1) list.push('patients');
+    // У каждого риска — свой пункт чек-листа с тем же именем (тексты c.machines, c.hot и т. д. в i18n.js)
+    list = list.concat(a.hazards);
     if (a.hazardOther) list.push('otherHazard');
     if (highHazard) list.push('ppe');
     if (sessions > 1) list.push('split');
@@ -290,10 +325,10 @@
     if (form.date && !date) errors.push({ code: 'signupDate' });
     else if (date) {
       if (form.today && form.date < form.today) errors.push({ code: 'signupPast' });
-      var day = date.getUTCDay(); // 0 — воскресенье, 6 — суббота
-      var slot = r.answers && r.answers.slot;
-      if (slot === 'weekday' && (day === 0 || day === 6)) errors.push({ code: 'signupWeekday' });
-      if (slot === 'saturday' && day !== 6) errors.push({ code: 'signupSaturday' });
+      var a = r.answers;
+      if (!fitsSlot(date, a.slot)) errors.push({ code: a.slot === 'weekday' ? 'signupWeekday' : 'signupSaturday' });
+      // Работодатель убрал эту дату или не называл её
+      else if (a.busy.indexOf(form.date) !== -1 || (a.dates && a.dates.indexOf(form.date) === -1)) errors.push({ code: 'signupBusy' });
     }
     return { ok: errors.length === 0, count: count, cls: cls, date: date ? formatDate(form.date) : '', errors: errors };
   }
@@ -311,6 +346,21 @@
     return s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4);
   }
 
+  // Подходит ли день недели: будни — пн–пт, суббота — сб, каникулы — любой день
+  function fitsSlot(date, slot) {
+    var day = date.getUTCDay(); // 0 — воскресенье, 6 — суббота
+    if (slot === 'saturday') return day === 6;
+    if (slot === 'weekday') return day !== 0 && day !== 6;
+    return true;
+  }
+
+  // Свободные даты предприятия: названные работодателем (или ближайшие подходящие),
+  // без прошедших и без тех, что он убрал.
+  function openDates(a, today) {
+    var list = a.dates || upcomingDates(a.slot, today, a.slot === 'saturday' ? 6 : 10);
+    return list.filter(function (d) { return d > today && a.busy.indexOf(d) === -1; });
+  }
+
   // Ближайшие n дат, подходящих под слот работодателя, начиная с завтрашнего дня.
   // Учитель выбирает дату из списка — и не может ошибиться днём недели.
   // Для каникул дни заранее не известны — пустой список (тогда страница показывает обычный календарь).
@@ -320,9 +370,7 @@
     var out = [];
     while (out.length < n) {
       d = new Date(d.getTime() + 864e5); // +1 день
-      var day = d.getUTCDay();
-      var fits = slot === 'saturday' ? day === 6 : day !== 0 && day !== 6;
-      if (fits) out.push(d.toISOString().slice(0, 10));
+      if (fitsSlot(d, slot)) out.push(d.toISOString().slice(0, 10));
     }
     return out;
   }
@@ -331,6 +379,8 @@
     evaluate: evaluate,
     checkSignup: checkSignup,
     upcomingDates: upcomingDates,
+    openDates: openDates,
+    questionsFor: questionsFor,
     SIGNUP_CLASSES: SIGNUP_CLASSES,
     sanitize: sanitize,
     isValidBin: isValidBin,
@@ -338,6 +388,7 @@
     encodeCard: encodeCard,
     decodeCard: decodeCard,
     MAX_HOURS: MAX_HOURS,
+    MAX_ABOUT: MAX_ABOUT,
     SPHERES: SPHERES,
     SHOW: SHOW,
     HAZARDS: HAZARDS

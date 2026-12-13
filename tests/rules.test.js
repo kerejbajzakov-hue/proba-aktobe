@@ -235,3 +235,57 @@ test('«Другое» в сфере: текст хранится только �
   const back = R.decodeCard(R.encodeCard(a));
   assert.deepStrictEqual([back.sphereOther, back.showOther, back.hazardOther], ['Ветклиника', 'Приём животных', 'Животные']);
 });
+
+// ---------- Вопросы по сферам, описание и даты ----------
+
+test('Вопросы по сферам: в общепите нет клиентов, высоты и пациентов, у каждой сферы есть что спросить', () => {
+  const food = R.questionsFor('food');
+  assert.ok(!food.show.includes('clients'));
+  assert.deepStrictEqual(food.hazards, ['hot', 'sharp']);
+  R.SPHERES.forEach((s) => {
+    const q = R.questionsFor(s);
+    assert.ok(q.show.length >= 3 && q.hazards.length >= 1, s);
+    assert.ok(q.show.every((x) => R.SHOW.includes(x)) && q.hazards.every((x) => R.HAZARDS.includes(x)), s);
+  });
+  assert.deepStrictEqual(R.questionsFor('other'), { show: R.SHOW, hazards: R.HAZARDS });
+});
+
+test('Переводы: у каждого риска есть название и пункт чек-листа', () => {
+  const { STR } = require('../js/i18n.js').I18N;
+  R.HAZARDS.forEach((h) => assert.ok(STR.ru['hz.' + h] && STR.ru['c.' + h], h));
+});
+
+test('Горячее и ножи: задачу не запрещают, но добавляют пункты чек-листа', () => {
+  const r = R.evaluate(base({ sphere: 'food', show: ['task'], hazards: ['hot', 'sharp'] }));
+  assert.strictEqual(r.format, 'task');
+  assert.ok(r.checklist.includes('hot') && r.checklist.includes('sharp'));
+  assert.ok(!r.checklist.includes('ppe'));
+});
+
+test('Описание обрезается до лимита и сохраняется в ссылке', () => {
+  const back = R.decodeCard(R.encodeCard(base({ about: 'я'.repeat(500) })));
+  assert.strictEqual(back.about.length, R.MAX_ABOUT);
+});
+
+test('Даты: чужие, повторные и не подходящие под слот отбрасываются', () => {
+  const dates = ['2026-12-26', '2026-12-19', '2026-12-19', '2026-12-20', '2026-02-31', 'мусор', 5];
+  assert.deepStrictEqual(R.sanitize({ slot: 'saturday', dates }).dates, ['2026-12-19', '2026-12-26']);
+  assert.strictEqual(R.sanitize({ slot: 'saturday' }).dates, null);
+});
+
+test('Свободные даты: без прошедших и без убранных', () => {
+  const a = R.sanitize({ slot: 'saturday', dates: ['2026-12-12', '2026-12-19', '2026-12-26'], busy: ['2026-12-19'] });
+  assert.deepStrictEqual(R.openDates(a, TODAY), ['2026-12-26']);
+  // Работодатель дат не называл — предлагаем ближайшие подходящие
+  assert.strictEqual(R.openDates(R.sanitize({ slot: 'saturday' }), TODAY).length, 6);
+  // Все даты убраны — не подставляем новые сами
+  assert.deepStrictEqual(R.openDates(R.sanitize({ slot: 'saturday', dates: [] }), TODAY), []);
+});
+
+test('Заявка учителя: на убранную или не названную дату записаться нельзя', () => {
+  const r = R.evaluate(base({ dates: ['2026-12-19', '2026-12-26'], busy: ['2026-12-19'] }));
+  const form = (date) => ({ cls: '9', count: '5', age14: true, today: TODAY, date });
+  assert.deepStrictEqual(codes(R.checkSignup(r, form('2026-12-19'))), ['signupBusy']);
+  assert.deepStrictEqual(codes(R.checkSignup(r, form('2027-01-02'))), ['signupBusy']);
+  assert.strictEqual(R.checkSignup(r, form('2026-12-26')).ok, true);
+});
