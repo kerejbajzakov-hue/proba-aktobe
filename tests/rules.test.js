@@ -211,3 +211,27 @@ test('Даты для учителя: только подходящие дни, 
     assert.strictEqual(R.checkSignup(sat, { cls: '9', count: '5', age14: true, today: '2026-12-13', date }).ok, true);
   });
 });
+
+test('«Другое» в «Что можно показать»: свой вариант считается, проба не блокируется', () => {
+  const r = R.evaluate(base({ show: [], showOther: 'Как собирают заказ на складе' }));
+  assert.strictEqual(r.status, 'ok');
+  assert.strictEqual(r.format, 'day');
+  assert.deepStrictEqual(R.evaluate(base({ show: [], showOther: '   ' })).blockers.map((b) => b.code), ['nothingToShow']);
+});
+
+test('«Другое» в рисках: свой риск считается серьёзным — без задачи, со своим пунктом чек-листа', () => {
+  const r = R.evaluate(base({ show: ['process', 'task'], hazardOther: 'Горячий цех' }));
+  assert.strictEqual(r.format, 'day');
+  assert.deepStrictEqual(r.notices.map((n) => n.code), ['taskReplaced']);
+  assert.ok(r.checklist.includes('otherHazard'));
+  assert.ok(r.checklist.includes('ppe'));
+  assert.ok(r.program.some((b) => b.key === 'trySafeZone'));
+});
+
+test('«Другое» в сфере: текст хранится только при сфере «Другое», длина обрезается, ссылка его сохраняет', () => {
+  assert.strictEqual(R.sanitize({ sphere: 'auto', sphereOther: 'Ветклиника' }).sphereOther, '');
+  assert.strictEqual(R.sanitize({ sphere: 'other', sphereOther: 'x'.repeat(100) }).sphereOther.length, 60);
+  const a = base({ sphere: 'other', sphereOther: 'Ветклиника', showOther: 'Приём животных', hazardOther: 'Животные' });
+  const back = R.decodeCard(R.encodeCard(a));
+  assert.deepStrictEqual([back.sphereOther, back.showOther, back.hazardOther], ['Ветклиника', 'Приём животных', 'Животные']);
+});

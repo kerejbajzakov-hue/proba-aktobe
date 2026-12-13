@@ -87,13 +87,18 @@
 
   function sanitize(a) {
     a = a || {};
+    var sphere = SPHERES.indexOf(a.sphere) !== -1 ? a.sphere : 'other';
     return {
       org: cleanText(a.org, 80),
       bin: cleanText(a.bin, 12),
       phone: cleanText(a.phone, 20),
-      sphere: SPHERES.indexOf(a.sphere) !== -1 ? a.sphere : 'other',
+      sphere: sphere,
+      // «Другое»: работодатель пишет свой вариант, если ничего из списка не подошло
+      sphereOther: sphere === 'other' ? cleanText(a.sphereOther, 60) : '',
       show: pickList(a.show, SHOW),
+      showOther: cleanText(a.showOther, 80),
       hazards: pickList(a.hazards, HAZARDS),
+      hazardOther: cleanText(a.hazardOther, 80),
       hours: clampInt(a.hours, 1, 8, 2),
       group: clampInt(a.group, 1, 40, 5),
       start: clampInt(a.start, 0, 23, 15),
@@ -116,7 +121,7 @@
     if (!a.demo && !isValidBin(a.bin)) blockers.push({ code: 'binInvalid' });
     if (!a.demo && !normalizePhone(a.phone)) blockers.push({ code: 'phoneInvalid' });
     if (!a.mentor) blockers.push({ code: 'noMentor' });
-    if (a.show.length === 0) blockers.push({ code: 'nothingToShow' });
+    if (a.show.length === 0 && !a.showOther) blockers.push({ code: 'nothingToShow' });
 
     // 2. Длительность: подрезаем до лимита
     var limit = MAX_HOURS[a.slot];
@@ -149,9 +154,10 @@
     if (sessions > 1) notices.push({ code: 'groupSplit', params: { sessions: sessions, size: sessionSize } });
 
     // 5. Формат
-    var highHazard = a.hazards.some(function (h) { return HIGH_HAZARDS.indexOf(h) !== -1; });
+    // Свой риск («Другое») мы не можем оценить, поэтому считаем его серьёзным — как станки или химию
+    var highHazard = !!a.hazardOther || a.hazards.some(function (h) { return HIGH_HAZARDS.indexOf(h) !== -1; });
     var wantsTask = a.show.indexOf('task') !== -1;
-    var hasWork = a.show.some(function (s) { return s === 'process' || s === 'clients' || s === 'equipment'; });
+    var hasWork = !!a.showOther || a.show.some(function (s) { return s === 'process' || s === 'clients' || s === 'equipment'; });
     var format;
     if (wantsTask && !highHazard && hours >= 2) format = 'task';
     else if (hours >= 2 && (hasWork || wantsTask)) format = 'day';
@@ -225,6 +231,7 @@
     if (a.hazards.indexOf('chemicals') !== -1) list.push('chemicals');
     if (a.hazards.indexOf('height') !== -1) list.push('height');
     if (a.hazards.indexOf('patients') !== -1) list.push('patients');
+    if (a.hazardOther) list.push('otherHazard');
     if (highHazard) list.push('ppe');
     if (sessions > 1) list.push('split');
     return list;

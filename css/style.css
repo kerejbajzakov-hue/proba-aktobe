@@ -409,3 +409,10 @@ input:focus, select:focus { box-shadow: 0 0 0 4px var(--brand-soft); }
   .lang:hover, .icon-btn:hover { opacity: .75; }
 }
 @keyframes pop-in { from { opacity: 0; transform: scale(.96); } }
+
+/* Поле «Другое» — свой вариант работодателя */
+.other-input { padding: 0 0 10px 34px; }
+.field.other-input { padding: 0; margin-top: -8px; }
+.other-input[hidden] { display: none; }
+.other-input .err { margin-top: 6px; }
+.format .also { margin-top: 6px; color: var(--ink); font-weight: 500; }

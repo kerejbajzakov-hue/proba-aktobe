@@ -124,6 +124,13 @@
     }).join('');
   }
 
+  // Пункт «Другое»: галочка и поле, куда работодатель пишет свой вариант (поле видно, только когда галочка стоит)
+  function otherCheck(name, value) {
+    return '<label class="check"><input type="checkbox" data-other="' + name + '"' + (value ? ' checked' : '') + '> ' + t('form.other') + '</label>' +
+      '<div class="other-input" data-field="' + name + '"' + (value ? '' : ' hidden') + '>' +
+        '<input name="' + name + '" maxlength="80" placeholder="' + t('form.otherPh') + '" value="' + esc(value) + '"></div>';
+  }
+
   // Анкета разбита на 4 шага: на телефоне так легче, чем один длинный список.
   // Ошибки показываем прямо под полем, к которому они относятся.
   var STEP_FIELDS = { 1: ['org', 'bin', 'phone'], 2: ['sphere', 'show', 'hazards'], 3: ['slot', 'start', 'hours', 'group'], 4: ['mentor', 'salary'] };
@@ -160,8 +167,12 @@
           field(t('form.phone'), '<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="+7 7__ ___ __ __" value="' + esc(a.phone) + '">', '', 'phone')) +
         step(2,
           field(t('form.sphere'), '<select name="sphere">' + sphereOptions + '</select>', '', 'sphere') +
-          '<fieldset data-field="show"><legend>' + t('form.show') + '</legend>' + checkboxes('show', Rules.SHOW, 'show.', a.show) + '</fieldset>' +
+          '<div class="field other-input" data-field="sphereOther"' + (a.sphere === 'other' ? '' : ' hidden') + '>' +
+            '<input name="sphereOther" maxlength="60" placeholder="' + t('form.sphereOtherPh') + '" value="' + esc(a.sphereOther) + '"></div>' +
+          '<fieldset data-field="show"><legend>' + t('form.show') + '</legend>' + checkboxes('show', Rules.SHOW, 'show.', a.show) +
+            otherCheck('showOther', a.showOther) + '</fieldset>' +
           '<fieldset data-field="hazards"><legend>' + t('form.hazards') + '</legend>' + checkboxes('hazards', Rules.HAZARDS, 'hz.', a.hazards) +
+            otherCheck('hazardOther', a.hazardOther) +
             '<small>' + t('form.hazardsHint') + '</small></fieldset>') +
         step(3,
           field(t('form.slot'), '<select name="slot">' + slotOptions + '</select>', '', 'slot') +
@@ -204,6 +215,13 @@
       });
     }
 
+    // Выбрали «Другое», но ничего не написали — просим дописать (иначе вариант молча потеряется)
+    function emptyOthers() {
+      return [].filter.call(f.querySelectorAll('.step:not([hidden]) fieldset .other-input:not([hidden]) input'), function (i) {
+        return !i.value.trim();
+      }).map(function (i) { return { code: 'otherEmpty', field: i.name }; });
+    }
+
     function clearErrors() {
       [].forEach.call(f.querySelectorAll('.has-error'), function (el) { el.classList.remove('has-error'); });
       [].forEach.call(f.querySelectorAll('.err'), function (el) { el.parentNode.removeChild(el); });
@@ -212,7 +230,7 @@
     function showErrors(list) {
       clearErrors();
       list.forEach(function (b) {
-        var box = f.querySelector('[data-field="' + BLOCKER_FIELD[b.code] + '"]');
+        var box = f.querySelector('[data-field="' + (b.field || BLOCKER_FIELD[b.code]) + '"]');
         if (!box) return;
         box.classList.remove('shake');
         void box.offsetWidth;
@@ -226,6 +244,18 @@
       var first = f.querySelector('.has-error input, .has-error select');
       if (first) first.focus();
     }
+
+    // «Другое»: показываем поле для своего варианта, когда его выбрали
+    f.addEventListener('change', function (e) {
+      var box = null;
+      if (e.target.name === 'sphere') {
+        box = f.querySelector('[data-field="sphereOther"]');
+        box.hidden = e.target.value !== 'other';
+      }
+      var other = e.target.getAttribute && e.target.getAttribute('data-other');
+      if (other) { box = f.querySelector('.other-input[data-field="' + other + '"]'); box.hidden = !e.target.checked; }
+      if (box && !box.hidden) box.querySelector('input').focus();
+    });
 
     // Черновик: если телефон выгрузит страницу (ушли в WhatsApp посмотреть БИН), ответы не пропадут
     function keepDraft() { saveDraft(Rules.encodeCard(Rules.sanitize(readForm(f)))); }
@@ -244,7 +274,7 @@
 
     f.addEventListener('submit', function (e) {
       e.preventDefault();
-      var errs = errorsFor(STEP_FIELDS[current]);
+      var errs = errorsFor(STEP_FIELDS[current]).concat(emptyOthers());
       if (errs.length) { showErrors(errs); return; }
       if (current < STEPS) { show(current + 1); return; }
       var result = Rules.evaluate(readForm(f));
@@ -291,6 +321,12 @@
       (hint ? '<small>' + hint + '</small>' : '') + '</div>';
   }
 
+  // Текст «Другое» берём, только если галочка стоит
+  function otherValue(f, name) {
+    var on = f.querySelector('[data-other="' + name + '"]');
+    return on && on.checked ? f[name].value : '';
+  }
+
   function readForm(f) {
     function all(name) {
       return Array.prototype.slice.call(f.querySelectorAll('input[name="' + name + '"]:checked')).map(function (i) { return i.value; });
@@ -307,7 +343,10 @@
       hours: f.hours.value,
       group: f.group.value,
       mentor: f.mentor.checked,
-      salary: f.salary.value
+      salary: f.salary.value,
+      sphereOther: f.sphere.value === 'other' ? f.sphereOther.value : '',
+      showOther: otherValue(f, 'showOther'),
+      hazardOther: otherValue(f, 'hazardOther')
     };
   }
 
@@ -400,9 +439,10 @@
       (a.demo ? '<div class="demo">' + t('card.demo') + '</div>' : '') +
       (r.status === 'blocked' ? '<p class="status blocked">' + t('status.blocked') + '</p>' : '') +
       '<section class="hero">' +
-        '<p class="overline">' + esc(sp.name) + '</p>' +
+        '<p class="overline">' + esc(a.sphereOther || sp.name) + '</p>' +
         '<h1>' + esc(a.org) + '</h1>' +
-        '<div class="format"><strong>' + formatName + '</strong><span>' + t('format.desc.' + r.format) + '</span></div>' +
+        '<div class="format"><strong>' + formatName + '</strong><span>' + t('format.desc.' + r.format) + '</span>' +
+          (a.showOther ? '<span class="also">' + t('card.alsoShow', { text: esc(a.showOther) }) + '</span>' : '') + '</div>' +
         '<dl class="facts">' +
           fact(t('card.lblWhen'), t('slot.' + a.slot), hh(r.start) + '–' + hh(r.end)) +
           fact(t('card.lblGroup'), t('card.upTo', { size: r.group }), r.sessions > 1 ? groupLine : '') +
@@ -417,7 +457,7 @@
       '<h2 class="sec">' + t('card.program') + '</h2>' +
       '<ol class="timeline">' + program + '</ol>' +
       '<div class="folds">' +
-        fold(t('card.checklist'), r.checklist.length, '<ul class="ticks">' + r.checklist.map(function (c) { return '<li>' + t('c.' + c) + '</li>'; }).join('') + '</ul>') +
+        fold(t('card.checklist'), r.checklist.length, '<ul class="ticks">' + r.checklist.map(function (c) { return '<li>' + t('c.' + c, { text: esc(a.hazardOther) }) + '</li>'; }).join('') + '</ul>') +
         fold(t('card.roles'), sp.roles.length, '<ul class="ticks plain">' + sp.roles.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>') +
       '</div>' +
       (!a.demo && a.bin ? '<p class="muted bin">' + t('card.bin', { bin: esc(a.bin) }) + '</p>' : '');
