@@ -279,6 +279,14 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 4px var(--brand-so
 .try strong { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.01em; animation: in-fade .35s var(--ease); }
 .try p { margin: 2px 0 0; line-height: 1.4; animation: in-fade .35s var(--ease) .06s both; }
 .splash .btn { margin: 0; min-height: 54px; }
+/* На телефоне первый экран занимает всю высоту: список предприятий начинается ниже и не выглядывает.
+ * 100lvh — высота без панелей браузера, 100svh — с панелями. Фон тянем до первой, а кнопку держим выше второй. */
+@supports (height: 100svh) {
+  @media (max-width: 899px) {
+    .splash:not(.is-short) .wrap { min-height: 100lvh; padding-bottom: calc(28px + 100lvh - 100svh); }
+    .splash:not(.is-short) .orbit { margin-top: auto; margin-bottom: auto; }
+  }
+}
 /* Выбранный город: нажал — открылся список городов */
 .splash .overline { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 0 0 2px; }
 .city-link { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 10px 6px 12px; border-radius: 20px; border: 0; background: none; color: var(--brand); font: inherit; font-size: 16px; letter-spacing: 0; text-transform: none; cursor: pointer; }
