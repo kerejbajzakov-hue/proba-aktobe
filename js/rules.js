@@ -23,6 +23,10 @@
   var LATEST_END = 18;      // закончить не позже 18:00
   var MIN_GROUP = 3;        // никаких встреч один на один
   var MAX_SESSION = 10;     // больше 10 человек одному наставнику не уследить
+  var MAX_STEPS = 10;       // программа, которую предприятие составило само: не больше 10 пунктов
+  var MAX_STEP_TEXT = 140;  // и не длиннее 140 символов каждый
+  // Готовые пункты программы: их тексты (p.intro, p.tour …) есть на двух языках в i18n.js
+  var STEP_KEYS = ['intro', 'tour', 'observe', 'try', 'trySafeZone', 'taskBrief', 'task', 'present', 'career', 'qa'];
   var MAX_ABOUT = 300;      // длина описания: оно едет в ссылке, а длинные ссылки рвутся в мессенджерах
   var MAX_DATES = 20;
 
@@ -121,6 +125,22 @@
     }).sort().slice(0, MAX_DATES);
   }
 
+  // Программа предприятия: список пунктов { key, minutes } (готовый текст) или { text, minutes } (свой текст).
+  // null — предприятие ничего не меняло, программу составляет buildProgram.
+  // Знакомство и инструктаж по безопасности всегда стоят первыми: убрать их нельзя.
+  function cleanProgram(list) {
+    if (!Array.isArray(list)) return null;
+    var steps = list.map(function (s) {
+      s = s || {};
+      var step = STEP_KEYS.indexOf(s.key) !== -1 ? { key: s.key } : { text: cleanText(s.text, MAX_STEP_TEXT) };
+      step.minutes = clampInt(s.minutes, 5, 240, 15);
+      return step;
+    }).filter(function (s) { return s.key || s.text; });
+    if (!steps.length) return null;
+    var intro = steps.filter(function (s) { return s.key === 'intro'; })[0] || { key: 'intro', minutes: 15 };
+    return [intro].concat(steps.filter(function (s) { return s.key !== 'intro'; })).slice(0, MAX_STEPS);
+  }
+
   function sanitize(a) {
     a = a || {};
     var sphere = SPHERES.indexOf(a.sphere) !== -1 ? a.sphere : 'other';
@@ -146,6 +166,7 @@
       dates: Array.isArray(a.dates) ? cleanDates(a.dates, slot) : null,
       // busy — даты, которые работодатель убрал, потому что на них уже записались
       busy: Array.isArray(a.busy) ? cleanDates(a.busy, slot) : [],
+      program: cleanProgram(a.program),
       mentor: a.mentor === true,
       salary: clampInt(a.salary, 0, 5000000, 0),
       demo: a.demo === true
@@ -214,7 +235,11 @@
     if ((risk('patients') || risk('data')) && a.show.indexOf('clients') !== -1) notices.push({ code: 'clientsLimited' });
 
     // 6. Программа и чек-лист
-    var program = buildProgram(format, hours, start, highHazard);
+    var program = a.program ? ownProgram(a.program, start, highHazard) : buildProgram(format, hours, start, highHazard);
+    // Своя программа должна уместиться в часы пробы: их предел связан с безопасностью
+    if (a.program && programMinutes(program) > hours * 60) {
+      blockers.push({ code: 'programLong', params: { over: programMinutes(program) - hours * 60 } });
+    }
     var checklist = buildChecklist(a, highHazard, sessions);
 
     var status = blockers.length ? 'blocked' : (notices.length ? 'adjusted' : 'ok');
@@ -230,6 +255,8 @@
       sessions: sessions,
       sessionSize: sessionSize,
       program: program,
+      ownProgram: !!a.program,
+      highHazard: highHazard,
       checklist: checklist,
       notices: notices,
       blockers: blockers
@@ -260,7 +287,11 @@
     }
     blocks = blocks.concat(fixedEnd);
 
-    // Проставляем время начала каждого блока
+    return setTimes(blocks, start);
+  }
+
+  /** Проставляет время начала каждого пункта. */
+  function setTimes(blocks, start) {
     var t = start * 60;
     blocks.forEach(function (b) {
       b.at = formatTime(t);
@@ -268,6 +299,21 @@
     });
     return blocks;
   }
+
+  /**
+   * Программа, которую составило предприятие. Если на месте серьёзный риск, готовые пункты
+   * «попробовать» и «учебная задача» всё равно превращаются в действие в безопасной зоне.
+   */
+  function ownProgram(steps, start, highHazard) {
+    return setTimes(steps.map(function (s) {
+      var key = safeKey(s.key, highHazard);
+      return key ? { key: key, minutes: s.minutes } : { text: s.text, minutes: s.minutes };
+    }), start);
+  }
+
+  function safeKey(key, highHazard) { return highHazard && (key === 'try' || key === 'task') ? 'trySafeZone' : key; }
+
+  function programMinutes(steps) { return steps.reduce(function (sum, s) { return sum + s.minutes; }, 0); }
 
   function buildChecklist(a, highHazard, sessions) {
     var list = ['teacher', 'mentor', 'briefing', 'consent', 'groupOnly', 'noContacts', 'complaint'];
@@ -425,6 +471,11 @@
     decodeCard: decodeCard,
     MAX_HOURS: MAX_HOURS,
     MAX_ABOUT: MAX_ABOUT,
+    MAX_STEPS: MAX_STEPS,
+    MAX_STEP_TEXT: MAX_STEP_TEXT,
+    programMinutes: programMinutes,
+    safeKey: safeKey,
+    formatTime: formatTime,
     CITIES: CITIES,
     ROLES: ROLES,
     SPHERES: SPHERES,

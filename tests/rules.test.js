@@ -343,3 +343,43 @@ test('Тестовая база: в каждом городе 5 предприя
     assert.ok(p.show.every((x) => q.show.includes(x)) && p.hazards.every((x) => q.hazards.includes(x)), p.id + ': ответ не из вопросов этой сферы');
   }
 });
+
+test('Своя программа: заменяет готовую, едет в ссылке, время считается само', () => {
+  const own = [{ key: 'intro', minutes: 15 }, { text: ' Тушим учебный очаг ', minutes: 60 }, { key: 'qa', minutes: 10 }];
+  const r = R.evaluate(R.decodeCard(R.encodeCard(base({ program: own }))));
+  assert.strictEqual(r.status, 'ok');
+  assert.ok(r.ownProgram);
+  assert.deepStrictEqual(r.program.map((s) => [s.at, s.key || s.text]), [['11:00', 'intro'], ['11:15', 'Тушим учебный очаг'], ['12:15', 'qa']]);
+  // Не меняли — программу составляют правила
+  assert.strictEqual(R.evaluate(base()).ownProgram, false);
+  assert.strictEqual(R.sanitize(base({ program: [] })).program, null);
+});
+
+test('Своя программа: инструктаж не убрать, длиннее пробы нельзя, пункты и текст ограничены', () => {
+  const noIntro = R.evaluate(base({ program: [{ text: 'Экскурсия', minutes: 30 }] }));
+  assert.strictEqual(noIntro.program[0].key, 'intro');
+  const long = R.evaluate(base({ program: [{ key: 'intro', minutes: 15 }, { text: 'Экскурсия', minutes: 120 }] }));
+  assert.deepStrictEqual(long.blockers, [{ code: 'programLong', params: { over: 15 } }]);
+  const many = R.sanitize(base({ program: Array.from({ length: 50 }, () => ({ text: 'я'.repeat(500), minutes: 1 })) })).program;
+  assert.strictEqual(many.length, R.MAX_STEPS);
+  assert.ok(many.slice(1).every((s) => s.text.length === R.MAX_STEP_TEXT && s.minutes === 5));
+});
+
+test('Своя программа: при серьёзном риске «попробовать» остаётся в безопасной зоне', () => {
+  const own = [{ key: 'intro', minutes: 15 }, { key: 'try', minutes: 20 }, { key: 'task', minutes: 20 }];
+  const keys = R.evaluate(base({ hazards: ['machines'], program: own })).program.map((s) => s.key);
+  assert.deepStrictEqual(keys, ['intro', 'trySafeZone', 'trySafeZone']);
+});
+
+test('Готовые пункты программы помещаются в поле анкеты на двух языках', () => {
+  const { I18N } = require('../js/i18n.js');
+  for (const lang of ['ru', 'kz']) {
+    I18N.setLang(lang);
+    for (const s of R.SPHERES) for (const key of ['tour', 'observe', 'try', 'trySafeZone', 'task', 'career', 'qa']) {
+      const sp = I18N.sphere(s);
+      const text = I18N.t('p.' + key, { safeAction: sp.safeAction, task: sp.task });
+      assert.ok(text.length <= R.MAX_STEP_TEXT, lang + ' ' + s + ' ' + key + ': ' + text.length);
+    }
+  }
+  I18N.setLang('ru');
+});

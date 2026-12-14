@@ -547,11 +547,11 @@
         '<input name="' + name + '" maxlength="80" placeholder="' + t('form.otherPh') + '" value="' + esc(value) + '"></div>';
   }
 
-  // Анкета разбита на 5 шагов: на телефоне так легче, чем один длинный список.
+  // Анкета разбита на 6 шагов: на телефоне так легче, чем один длинный список.
   // Ошибки показываем прямо под полем, к которому они относятся.
-  var STEP_FIELDS = { 1: ['org', 'city', 'bin', 'phone'], 2: ['sphere', 'show', 'hazards'], 3: ['slot', 'dates', 'start', 'hours', 'group'], 4: ['mentor', 'salary'], 5: ['about', 'photo'] };
-  var BLOCKER_FIELD = { noOrg: 'org', binInvalid: 'bin', phoneInvalid: 'phone', nothingToShow: 'show', noMentor: 'mentor' };
-  var STEPS = 5;
+  var STEP_FIELDS = { 1: ['org', 'city', 'bin', 'phone'], 2: ['sphere', 'show', 'hazards'], 3: ['slot', 'dates', 'start', 'hours', 'group'], 4: ['mentor', 'salary'], 5: ['program'], 6: ['about', 'photo'] };
+  var BLOCKER_FIELD = { noOrg: 'org', binInvalid: 'bin', phoneInvalid: 'phone', nothingToShow: 'show', noMentor: 'mentor', programLong: 'program' };
+  var STEPS = 6;
   var savedId = null; // предприятие, которое только что сохранили: на его профиле объясняем, что поправили правила
 
   function viewForm(id, firstStep) {
@@ -560,6 +560,7 @@
     renderHeader(t(old ? 'form.editTitle' : 'form.title'));
     var a = old ? old.answers : loadDraft() || Rules.sanitize({ show: ['process'], mentor: true, city: cityNow() });
     var photo = old ? old.photo : '';
+    var program = a.program; // null — программу составляем сами, список — предприятие её изменило
 
     function options(values, current, label) {
       return values.map(function (v) {
@@ -607,6 +608,11 @@
           '<div data-field="mentor"><label class="check strong"><input type="checkbox" name="mentor"' + (a.mentor ? ' checked' : '') + '> ' + t('form.mentor') + '</label></div>' +
           field(t('form.salary'), '<input name="salary" type="number" inputmode="numeric" min="0" step="10000" placeholder="' + t('form.salaryPh') + '" value="' + (a.salary || '') + '">', t('form.salaryHint'), 'salary')) +
         step(5,
+          '<p class="muted">' + t('prog.hint') + '</p><p class="panel" id="prog-safe">' + t('prog.safe') + '</p>' +
+          '<div data-field="program"><ol id="program" class="prog"></ol><p id="prog-sum" class="prog-sum" aria-live="polite"></p></div>' +
+          '<button class="btn" type="button" id="prog-add">' + t('prog.add') + '</button>' +
+          '<button class="btn" type="button" id="prog-reset">' + t('prog.reset') + '</button>') +
+        step(6,
           field(t('form.about'), '<textarea name="about" rows="4" maxlength="' + Rules.MAX_ABOUT + '" placeholder="' + t('form.aboutPh') + '">' + esc(a.about) + '</textarea>', t('form.aboutHint', { max: Rules.MAX_ABOUT }), 'about') +
           '<div class="field" data-field="photo"><span>' + t('form.photo') + '</span><div id="photo-box"></div>' +
             '<small>' + t('form.photoHint') + '</small></div>') +
@@ -621,9 +627,16 @@
     var f = document.getElementById('f');
     var current = 1;
 
+    // Все ответы: поля анкеты и программа (её пункты лежат в переменной program, а не в полях формы)
+    function read() {
+      var x = readForm(f);
+      x.program = program;
+      return x;
+    }
+
     // Ответы анкеты. Убранные даты («уже записались») показываем не здесь, а в профиле, поэтому сохраняем их как есть
     function answers() {
-      var x = readForm(f);
+      var x = read();
       x.busy = a.busy;
       x.dates = x.dates.concat(a.busy);
       return x;
@@ -649,6 +662,91 @@
     }
     drawPhoto();
 
+    // ---------- Программа пробы ----------
+    // Пока предприятие ничего не меняло (program === null), показываем то, что составили правила.
+    // Первое же изменение копирует эти пункты в program, и дальше правится уже копия.
+    var progBox = document.getElementById('program');
+
+    function progSteps() { return program || Rules.evaluate(read()).program; }
+    function ownSteps() {
+      if (!program) program = progSteps().map(function (s) { return { key: s.key, minutes: s.minutes }; });
+      return program;
+    }
+
+    function drawProgram() {
+      var sp = I18N.sphere(f.sphere.value);
+      var steps = progSteps();
+      var risky = Rules.evaluate(read()).highHazard;
+      function text(s) { return esc(stepText({ key: Rules.safeKey(s.key, risky), text: s.text }, sp)); }
+      progBox.innerHTML = steps.map(function (s, i) {
+        var intro = s.key === 'intro'; // инструктаж по безопасности нельзя убрать, подвинуть или переписать
+        return '<li data-i="' + i + '"><div class="prog-top"><time></time>' +
+            (intro ? '' :
+              (i > 1 ? '<button type="button" class="icon-btn" data-up aria-label="' + t('prog.up') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>' : '') +
+              (steps.length > 2 ? '<button type="button" class="icon-btn" data-del aria-label="' + t('prog.del') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : '')) +
+            '<label class="prog-min"><input type="number" inputmode="numeric" min="5" max="240" step="5" value="' + s.minutes + '" aria-label="' + t('prog.min') + '"> ' + t('prog.min') + '</label></div>' +
+          (intro ? '<p>' + text(s) + '</p>'
+            : '<textarea rows="2" maxlength="' + Rules.MAX_STEP_TEXT + '" placeholder="' + t('prog.ph') + '" aria-label="' + t('prog.ph') + '">' + text(s) + '</textarea>') + '</li>';
+      }).join('');
+      document.getElementById('prog-safe').hidden = !risky;
+      document.getElementById('prog-add').hidden = steps.length >= Rules.MAX_STEPS;
+      paintTimes();
+    }
+
+    // Время каждого пункта и сколько минут занято: пересчитываем, не перерисовывая поля
+    function paintTimes() {
+      var steps = progSteps();
+      var r = Rules.evaluate(read());
+      var max = r.hours * 60, n = Rules.programMinutes(steps), at = r.start * 60;
+      [].forEach.call(progBox.querySelectorAll('time'), function (el, i) {
+        el.textContent = Rules.formatTime(at);
+        at += steps[i].minutes;
+      });
+      var sum = document.getElementById('prog-sum');
+      sum.textContent = t(n > max ? 'prog.over' : n === max ? 'prog.full' : 'prog.left', { n: n, max: max, over: n - max });
+      sum.classList.toggle('is-over', n > max);
+      document.getElementById('prog-reset').hidden = !program;
+    }
+
+    progBox.addEventListener('input', function (e) {
+      var s = ownSteps()[+e.target.closest('li').getAttribute('data-i')];
+      if (e.target.tagName === 'TEXTAREA') { delete s.key; s.text = e.target.value; }
+      else s.minutes = Math.max(5, Math.min(240, parseInt(e.target.value, 10) || 5));
+      paintTimes();
+    });
+    // Закончили вводить минуты — показываем то, что записали (не меньше 5)
+    progBox.addEventListener('change', function (e) {
+      if (e.target.type === 'number') e.target.value = ownSteps()[+e.target.closest('li').getAttribute('data-i')].minutes;
+    });
+    progBox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-up], [data-del]');
+      if (!b) return;
+      var i = +b.closest('li').getAttribute('data-i');
+      var steps = ownSteps();
+      if (b.hasAttribute('data-del')) steps.splice(i, 1);
+      else steps.splice(i - 1, 0, steps.splice(i, 1)[0]);
+      clearErrors();
+      drawProgram();
+      keepDraft();
+    });
+    document.getElementById('prog-add').addEventListener('click', function () {
+      ownSteps().push({ text: '', minutes: 10 });
+      clearErrors();
+      drawProgram();
+      progBox.lastChild.querySelector('textarea').focus();
+    });
+    document.getElementById('prog-reset').addEventListener('click', function () {
+      program = null;
+      clearErrors();
+      drawProgram();
+      keepDraft();
+    });
+
+    // Пустой пункт молча не выбрасываем, а просим дописать
+    function emptySteps() {
+      return current === 5 && program && program.some(function (s) { return !s.key && !s.text.trim(); }) ? [{ code: 'programEmpty', field: 'program' }] : [];
+    }
+
     // Тестовые данные кладём в черновик и открываем анкету заново
     var fill = document.getElementById('fill-test');
     if (fill) fill.addEventListener('click', function () {
@@ -672,6 +770,7 @@
 
     function show(n) {
       var dir = n > current ? 'fwd' : n < current ? 'back' : null;
+      if (n === 5) drawProgram(); // программа зависит от ответов на прошлых шагах
       current = n;
       [].forEach.call(f.querySelectorAll('.step'), function (el) {
         el.hidden = +el.getAttribute('data-step') !== n;
@@ -685,7 +784,7 @@
 
     // Ошибки по полям: берём «блокеры» из rules.js и оставляем те, что относятся к полям этого шага
     function errorsFor(fields) {
-      return Rules.evaluate(readForm(f)).blockers.filter(function (b) {
+      return Rules.evaluate(read()).blockers.filter(function (b) {
         return fields.indexOf(BLOCKER_FIELD[b.code]) !== -1;
       });
     }
@@ -751,7 +850,7 @@
     });
 
     // Черновик: если телефон выгрузит страницу (ушли в WhatsApp посмотреть БИН), ответы не пропадут
-    function keepDraft() { if (!old) saveDraft(Rules.encodeCard(readForm(f))); }
+    function keepDraft() { if (!old) saveDraft(Rules.encodeCard(read())); }
     f.addEventListener('change', keepDraft);
     f.addEventListener('input', function (e) {
       keepDraft();
@@ -767,7 +866,7 @@
 
     f.addEventListener('submit', function (e) {
       e.preventDefault();
-      var errs = errorsFor(STEP_FIELDS[current]).concat(usedBin(), noDates(), emptyOthers());
+      var errs = errorsFor(STEP_FIELDS[current]).concat(usedBin(), noDates(), emptyOthers(), emptySteps());
       if (errs.length) { showErrors(errs); return; }
       if (current < STEPS) { show(current + 1); return; }
       var result = Rules.evaluate(answers());
@@ -789,6 +888,9 @@
 
     show(Math.max(1, Math.min(STEPS, parseInt(firstStep, 10) || 1)));
   }
+
+  // Текст пункта программы: свой или готовый (с примером из сферы)
+  function stepText(s, sp) { return s.key ? t('p.' + s.key, { safeAction: sp.safeAction, task: sp.task }) : s.text; }
 
   function openOf(a) { return a.dates ? Rules.openDates(a, localToday()) : []; }
 
@@ -1005,7 +1107,7 @@
     // Программа — лента времени: время слева, точка на линии, что происходит и сколько минут
     var program = r.program.map(function (b) {
       return '<li><time>' + b.at + '</time><i aria-hidden="true"></i><div>' +
-        t('p.' + b.key, { safeAction: esc(sp.safeAction), task: esc(sp.task) }) +
+        esc(stepText(b, sp)) +
         '<em>' + t('card.min', { n: b.minutes }) + '</em></div></li>';
     }).join('');
 
@@ -1052,7 +1154,7 @@
         '<div class="hero-title"><p class="overline">' + sphereName(a) + ' · ' + I18N.city(a.city) + '</p>' +
         '<h1>' + esc(a.org) + '</h1></div></div>' +
         (a.about ? '<p class="about">' + esc(a.about) + '</p>' : '') +
-        (business && (!photo || !a.about) ? '<a class="btn small no-print" href="#/new/' + business.id + '/5">' + t('my.photo') + '</a>' : '') +
+        (business && (!photo || !a.about) ? '<a class="btn small no-print" href="#/new/' + business.id + '/6">' + t('my.photo') + '</a>' : '') +
         '<div class="format"><strong>' + formatName + '</strong><span>' + t('format.desc.' + r.format) + '</span>' +
           (a.showOther ? '<span class="also">' + t('card.alsoShow', { text: esc(a.showOther) }) + '</span>' : '') + '</div>' +
         '<dl class="facts">' +
@@ -1069,7 +1171,9 @@
       (ready ? section(t('dates.title'), business ? ownerDates(a) : schoolDates(a, teacher || (!place && !student))) : '') +
       (business ? section(t('pub.title'), '<div id="publish" class="panel no-print">…</div>') : '') +
       (place || student ? section(t('view.how'), '<p class="panel">' + t(teacher ? 'view.howTeacher' : 'view.howText') + '</p>') : section(t('contacts.title'), contactsBlock(a))) +
-      section(t('card.program'), '<ol class="timeline">' + program + '</ol>') +
+      section(t('card.program'), '<ol class="timeline">' + program + '</ol>' +
+        (r.ownProgram ? '<p class="muted">' + t('prog.own') + (r.highHazard ? ' ' + t('prog.safe') : '') + '</p>' : '') +
+        (business ? '<a class="btn small no-print" href="#/new/' + business.id + '/5">' + t('prog.edit') + '</a>' : '')) +
       '<div class="folds">' +
         fold(t('card.checklist'), r.checklist.length, '<ul class="ticks">' + r.checklist.map(function (c) { return '<li>' + t('c.' + c, { text: esc(a.hazardOther) }) + '</li>'; }).join('') + '</ul>') +
         fold(t('card.roles'), sp.roles.length, '<ul class="ticks plain">' + sp.roles.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>') +

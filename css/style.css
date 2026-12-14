@@ -540,6 +540,19 @@ button.chip, .chip > span { display: block; min-height: 44px; padding: 10px 14px
 .timeline i { width: 12px; height: 12px; margin-top: 6px; border-radius: 50%; background: var(--surface); border: 3px solid var(--brand); position: relative; z-index: 1; }
 .timeline div { line-height: 1.45; }
 .timeline em { display: block; font-style: normal; color: var(--muted); font-size: 13px; margin-top: 2px; }
+/* Программа в анкете: время, минуты и текст каждого пункта */
+#prog-safe { margin-bottom: 12px; }
+.prog { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.prog li { padding: 10px 12px 12px; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow); }
+.prog-top { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.prog-top time { margin-right: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.prog-min { display: flex; align-items: center; gap: 6px; margin-left: 4px; color: var(--muted); font-size: 14px; }
+.prog-min input { width: 68px; min-height: 44px; padding: 6px; text-align: center; }
+.prog li > p { margin: 6px 0 0; }
+.prog textarea { min-height: 0; field-sizing: content; margin-top: 6px; }
+.prog .icon-btn { margin: 0; padding: 0; color: var(--brand); }
+.prog-sum { margin: 12px 4px; font-weight: 600; font-size: 15px; }
+.prog-sum.is-over { color: var(--error); }
 .folds { margin-top: 12px; }
 .bin { margin: 16px 4px 0; }
 @media print { .hero, .timeline, .folds { border-color: #bbb; } .timeline li { break-inside: avoid; } }
