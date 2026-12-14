@@ -12,3 +12,8 @@ node_modules/
 
 # Android: папка www/ собирается из файлов сайта (tools/build-www.js)
 www/
+
+# Секреты
+.env
+.env.*
+!.env.example
